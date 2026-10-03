@@ -6,10 +6,10 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from discrescue import disc, drive as dv, extract, fake, samples  # noqa: E402
-from discrescue.c2 import Checker  # noqa: E402
-from discrescue.imager import Imager, Reader  # noqa: E402
-from discrescue.workspace import BAD, GOOD, GOOD_RAW, UNTRIED, CHUNKFAIL, Workspace  # noqa: E402
+from salvage import disc, drive as dv, extract, fake, samples  # noqa: E402
+from salvage.c2 import Checker  # noqa: E402
+from salvage.imager import Imager, Reader  # noqa: E402
+from salvage.workspace import BAD, GOOD, GOOD_RAW, UNTRIED, CHUNKFAIL, Workspace  # noqa: E402
 
 
 def rescue(d, folder, drv=None, check=True):

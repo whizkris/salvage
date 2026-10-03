@@ -4,9 +4,10 @@ __pycache__/
 build/
 dist/
 .venv/
-# never commit a work folder: it holds the contents of someone's disc
+# never commit a work folder: it holds the contents of someone's disc or disk
 *.img
 *.iso
 map.bin
+disk.map
 c2res.bin
 recovered/

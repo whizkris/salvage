@@ -79,7 +79,7 @@ class FakeDisc:
 
 class FakeDrive(dv.Drive):
     name = "FAKE:"
-    model = "Discrescue FakeDrive 1.0"
+    model = "Salvage FakeDrive 1.0"
 
     def __init__(self, disc, seed=7, drop_after=None, drop_count=0):
         self.disc = disc

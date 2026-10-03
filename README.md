@@ -1,56 +1,105 @@
-# discrescue
+# salvage
 
-Careful, resumable recovery of damaged CDs and DVDs on Windows. Pure Python
-standard library: nothing to install, no drivers, no administrator rights.
+Careful, resumable data recovery on Windows. One tool for a scratched CD, a dying hard
+disk, a USB stick that stopped opening or a memory card the camera says is corrupt.
 
-It grew out of a real rescue of a scratched 2002 Video CD that Windows could not
-play: 99.7 % of the footage came back, and the report said exactly which seconds
-were damaged and which were gone.
+It started as the rescue of a scratched 2002 Video CD that Windows could not play: 99.7 % of
+the footage came back, and the report said exactly which seconds were damaged and which were
+gone. salvage keeps the same rules for every device:
 
-## What it handles
+1. **Read only.** The source is opened for reading and nothing else. It is never repaired,
+   formatted or "fixed" in place.
+2. **Copy first, recover from the copy.** Each failing read wears a dying device further, so the
+   whole thing is copied once, easy areas first, and everything after that works on the copy.
+3. **Stop and resume at any moment.** Progress is saved every 15 seconds. Unplug it, run out of time
+   or lose power, then run the same command again and it carries on.
+4. **Say plainly what came back.** Every run ends with a `REPORT.txt`: what is certainly correct,
+   what is damaged, what is gone, and where.
 
-| Disc | What you get |
-|---|---|
-| Video CD / Super Video CD | each video as `.mpg`, plus the other files |
-| Data CD / DVD | every file (damaged ones saved with zeros where data was lost) + a mountable `disc.iso` |
-| Audio CD | each track as `.wav` |
-| DVD-Video | the `VIDEO_TS` files + `disc.iso` (home-made discs; copy-protected discs are not decrypted) |
+Pure Python standard library. Nothing to install, no drivers.
 
-Every run ends with `recovered/REPORT.txt` in plain language: what is certainly
-correct, what will glitch, what is gone, in play time.
+## What can come back
+
+| Device | What salvage does | Honest limits |
+|---|---|---|
+| CD / DVD: Video CD, data, audio, DVD-Video | reads every sector it can, checks raw sectors with the drive's own per-byte error flags (C2), rebuilds `.mpg` / files / `.wav` / `.iso` | holes in the disc's reflective layer are permanent; copy-protected DVDs are not decrypted |
+| Hard disk, USB stick, memory card | copies the whole disk sector for sector into `disk.img`, skipping past bad patches and coming back for them, then names every unreadable area and the partition it is in | a disk that clicks or grinds needs a clean-room lab, not software |
+| SSD | the same copy: damaged and failing areas are saved | on SSDs with TRIM, files deleted a while ago are erased by the drive itself and cannot come back. salvage says so instead of pretending |
+| BitLocker / encrypted partitions | copied as they are | you need the recovery key to open them from the copy |
+| Phones | not yet | modern phones are encrypted: deleted data cannot come back, but a pull of what is still there is on the roadmap |
 
 ## Use
 
 ```
-discrescue drives                              # which drive letter is the CD/DVD drive?
-discrescue identify E:                         # what is on the disc (does not mount it)
-discrescue rescue E: D:\rescue\holiday-2002    # read, check, extract; run again to continue
-discrescue status D:\rescue\holiday-2002
-discrescue extract D:\rescue\holiday-2002      # rebuild files + report, no drive needed
+salvage devices                                    what is plugged in: CD/DVD drives and disks
+salvage identify E:                                what is on it (reads a few sectors, never writes)
+salvage rescue E: D:\rescue\holiday-2002           copy it off; run again any time to continue
+salvage status D:\rescue\holiday-2002
+salvage extract D:\rescue\holiday-2002             rebuild files + report from the copy, no device needed
 ```
 
-Without installing: `python -m discrescue ...` from the `src` folder (or set `PYTHONPATH=src`).
-Try it with no disc at all: `discrescue rescue sim:vcd D:\rescue\demo` (also `sim:data-cd`,
-`sim:audio-cd`, `sim:dvd`).
+A source can be:
 
-## How it reads a damaged disc
+- a CD/DVD drive letter (`E:`)
+- any other drive letter (`F:`), where salvage copies the **whole disk** that letter lives on, so other
+  partitions, deleted files and free space come along too
+- `disk2` or `\\.\PhysicalDrive2`, as listed by `salvage devices`
+- an image file
 
-1. **Identify without mounting**: raw read-only handle, table of contents, disc profile, filesystem.
-   Each track gets a read method: drive-corrected 2048-byte reads for data, raw 2352-byte reads for
-   Video CD video and audio (those sectors have no error correction the computer can see).
-2. **Image like ddrescue**: easy areas first, jump past scratches, come back for the rest, then sector by
-   sector. A per-sector map is saved every 15 s, so a run can stop at any moment and resume.
-3. **C2 check for raw sectors**: the drive flags every byte its own error correction could not fix. A
-   flag-free read is certainly correct; a damaged sector is rebuilt byte by byte from reads where that
-   byte was not flagged, moving the laser far away between reads so the drive cannot answer from its
-   cache. Bytes flagged on every read are reported as lost. Drives without C2 fall back to re-read and
-   compare.
-4. **Extract and report**.
+Reading a whole disk needs Terminal opened **as administrator**. Listing devices and reading CDs
+do not.
 
-It only ever opens the drive for reading and locks the volume so Explorer and antivirus stay out of
-the way. Details and the hard-won gotchas: [docs/NOTES.md](docs/NOTES.md).
+Without installing: `python -m salvage ...` from the `src` folder (or set `PYTHONPATH=src`).
+
+Try it with no hardware at all, on simulated damaged devices with known damage:
+
+```
+salvage rescue sim:usb-stick D:\rescue\demo-usb      (also sim:ssd, sim:sd-card)
+salvage rescue sim:vcd D:\rescue\demo-vcd            (also sim:data-cd, sim:audio-cd, sim:dvd)
+```
+
+### Before you start on a failing disk
+
+- **Copy to a different disk.** salvage refuses a work folder on the disk being rescued, and checks
+  there is room for the copy.
+- **Don't let Windows "scan and fix" it,** and don't run chkdsk on it. Repairs write to the
+  failing disk and can make things worse.
+- If the disk clicks, grinds, or keeps disconnecting, every hour of reading costs more. Run
+  `rescue` with `--max-minutes` and take the easy data first; the first pass is built for that.
+
+## How it reads
+
+**Disks** (the same approach as GNU ddrescue, and the map is in ddrescue's format so `ddrescueview`
+can draw it):
+
+1. **Phase 1:** forward in 1 MiB reads. On an error, jump ahead (1 MiB, doubling up to 1 % of the
+   disk) so one bad patch can't eat the time before the rest is safe.
+2. **Phase 2:** go back for what phase 1 jumped over.
+3. **Trim:** for each failed read, read inwards a sector at a time from both edges until the first
+   error. This saves the good sectors beside a bad patch early.
+4. **Phase 3:** sector by sector through what is left.
+5. **Retry:** one more try at each bad sector. Weak sectors often read on a later try.
+
+**CDs and DVDs**: identify without mounting, image with the same skip-ahead phases, then check raw
+sectors (Video CD video, audio) with the drive's C2 error flags. A flag-free read is certainly correct.
+A damaged sector is rebuilt byte by byte from reads where that byte was not flagged. Drives without
+C2 fall back to re-read and compare. Details and the hard-won gotchas: [docs/NOTES.md](docs/NOTES.md).
+
+## Roadmap
+
+- [x] CDs and DVDs: Video CD, data, audio, DVD-Video
+- [x] Whole disks: hard disks, SSDs, USB sticks, memory cards, image files
+- [ ] Files out of a disk copy: FAT / exFAT / NTFS, including deleted files
+- [ ] Carving: photos, videos and documents found by their contents when the filesystem is gone
+- [ ] Phones: copy everything still reachable off an Android phone
+- [ ] A simple window on top for people who don't use a terminal
 
 ## Tests
 
-`python -m unittest discover -s tests` runs the whole pipeline against a simulated drive that
-behaves like a real damaged one, and compares every recovered byte with the truth.
+`python -m unittest discover -s tests` runs every engine against simulated devices that fail like
+real ones (dead sectors, weak sectors that read on a later try, drives that vanish mid-run) and
+compares every recovered byte with the truth.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

@@ -37,7 +37,7 @@ Per-call limits on this drive: 26-27 sectors XA, 24 with C2; more gives error 87
 
 `Get-CimInstance Win32_CDROMDrive` (and anything else that touches WMI's CD-ROM class) runs a surface
 test inside WmiPrvSE: it hung for minutes, logged a "bad block" event every 6 s, slowed every other
-read about 50x, and survived killing the caller. `discrescue drives` uses `GetDriveTypeW` instead.
+read about 50x, and survived killing the caller. `salvage drives` uses `GetDriveTypeW` instead.
 
 ## Open questions for the next real-drive session
 
@@ -45,3 +45,36 @@ read about 50x, and survived killing the caller. `discrescue drives` uses `GetDr
   reads, subchannel data and exact BIN/CUE images.
 * Merging reads from two different drives (a sector one drive cannot read, another sometimes can).
 * UDF-only data DVDs (no ISO9660 bridge) need a UDF reader; the image is saved either way.
+
+# Disks (hard disks, SSDs, USB sticks, cards)
+
+## Windows calls (all on `\.\PhysicalDriveN`)
+
+| Code | Name | Use | Admin? |
+|---|---|---|---|
+| 0x2D1400 | IOCTL_STORAGE_QUERY_PROPERTY | model, serial, bus (id 0), seek penalty = HDD vs SSD (id 7), TRIM (id 8) | no (handle opened with access 0) |
+| 0x700A0 | IOCTL_DISK_GET_DRIVE_GEOMETRY_EX | bytes per sector, size | no |
+| 0x560000 | IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS | which disk a drive letter lives on | no (on `\.\F:`) |
+| 0x900C4 | FSCTL_SET_SPARSE | the copy takes no space for unread areas | n/a (our own file) |
+| ReadFile | | the copy itself, sector-aligned offsets and sizes | **yes** (error 5 otherwise) |
+
+Verified 4 Oct 2026 on the dev laptop without admin: listing found the SATA WD hard disk and the
+NVMe SSD with correct sizes, sector size, bus and HDD/SSD kind; reading a disk returned error 5 as expected.
+Not yet run elevated against a real failing disk.
+
+## Behaviour that shaped the design
+
+* One byte per sector does not scale (a 2 TB disk is 4 billion sectors), so disks use a run-length map
+  (`rangemap.py`) saved as a GNU ddrescue mapfile.
+* Adjacent failed 1 MiB reads merge into one run of "chunk failed" sectors; trimming works on each
+  original 1 MiB piece, otherwise only the outer edges of the merged run get trimmed.
+* Bad sectors on USB devices usually come back as error 1117 (I/O device error), on SATA as 23 (CRC).
+  Both mean damage. "Not ready" style errors mean the device went away: wait, reopen, never mark bad.
+* A WD SMR hard disk reports TRIM support, so "SSD" comes from the seek-penalty property, not TRIM.
+* A FAT32 destination cannot hold a file over 4 GB: checked before starting.
+
+## Open questions for the first real failing-disk run
+
+* Read timeouts: how long does a bad sector take on a USB stick vs a SATA disk, and does the
+  USB bridge reset (device vanishes) after a run of bad reads?
+* Does a disk that drops off the bus come back under the same PhysicalDrive number?

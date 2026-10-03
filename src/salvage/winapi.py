@@ -18,6 +18,9 @@ IOCTL_CDROM_RAW_READ = 0x0002403E
 IOCTL_CDROM_READ_TOC_EX = 0x00024054
 IOCTL_CDROM_GET_CONFIGURATION = 0x00024058
 IOCTL_STORAGE_QUERY_PROPERTY = 0x002D1400
+IOCTL_DISK_GET_DRIVE_GEOMETRY_EX = 0x000700A0
+IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS = 0x00560000
+FSCTL_SET_SPARSE = 0x000900C4
 
 ES_CONTINUOUS = 0x80000000
 ES_SYSTEM_REQUIRED = 0x00000001
@@ -25,6 +28,8 @@ ES_SYSTEM_REQUIRED = 0x00000001
 ERROR_INVALID_FUNCTION = 1       # wrong read mode for this sector type, not damage
 ERROR_CRC = 23                   # the classic "this sector is physically unreadable"
 ERROR_INVALID_PARAMETER = 87     # usually: too many sectors in one call
+ERROR_ACCESS_DENIED = 5          # whole disks need administrator rights
+ERROR_FILE_NOT_FOUND = 2         # no such disk number
 # drive vanished, not ready, or the disc was changed: wait and reopen, never mark sectors bad
 DEVICE_ERRORS = {6, 15, 21, 55, 1110, 1112, 1167}
 
@@ -46,6 +51,9 @@ if AVAILABLE:
                                     ctypes.c_void_p]
     k32.CloseHandle.argtypes = [ctypes.c_void_p]
     k32.SetThreadExecutionState.argtypes = [wt.DWORD]
+    k32.GetVolumePathNameW.argtypes = [wt.LPCWSTR, wt.LPWSTR, wt.DWORD]
+    k32.GetVolumeInformationW.argtypes = [wt.LPCWSTR, wt.LPWSTR, wt.DWORD, ctypes.c_void_p,
+                                          ctypes.c_void_p, ctypes.c_void_p, wt.LPWSTR, wt.DWORD]
     INVALID_HANDLE = ctypes.c_void_p(-1).value
 
 
@@ -54,10 +62,11 @@ def _need():
         raise OSError("reading a physical drive needs Windows")
 
 
-def open_read(path):
-    """Open a device read-only; returns (handle, 0) or (None, winerror)."""
+def open_read(path, access=GENERIC_READ):
+    """Open a device read-only; returns (handle, 0) or (None, winerror).
+    access=0 opens for queries only (size, model, extents), which needs no administrator rights."""
     _need()
-    h = k32.CreateFileW(path, GENERIC_READ, SHARE_RW, None, OPEN_EXISTING, 0, None)
+    h = k32.CreateFileW(path, access, SHARE_RW, None, OPEN_EXISTING, 0, None)
     if h in (None, INVALID_HANDLE):
         return None, ctypes.get_last_error()
     return h, 0
@@ -105,6 +114,41 @@ def optical_drives():
             if k32.GetDriveTypeW(f"{letter}:\\") == 5:      # DRIVE_CDROM
                 out.append(letter)
     return out
+
+
+def drive_letters():
+    """All drive letters in use, with Windows' drive type (2 removable, 3 fixed, 4 network, 5 CD)."""
+    if not AVAILABLE:
+        return []
+    mask = k32.GetLogicalDrives()
+    return [(chr(65 + i), k32.GetDriveTypeW(f"{chr(65 + i)}:\\")) for i in range(26) if mask & (1 << i)]
+
+
+def volume_of(path):
+    """Drive letter holding a path ('D'), or None for UNC paths and the like."""
+    if not AVAILABLE:
+        return None
+    buf = ctypes.create_unicode_buffer(300)
+    if not k32.GetVolumePathNameW(path, buf, 300):
+        return None
+    root = buf.value
+    return root[0].upper() if len(root) >= 2 and root[1] == ":" else None
+
+
+def fs_name(letter):
+    """Filesystem of a drive letter ('NTFS', 'exFAT', 'FAT32', ...), or '' if unknown."""
+    if not AVAILABLE or not letter:
+        return ""
+    name = ctypes.create_unicode_buffer(64)
+    ok = k32.GetVolumeInformationW(f"{letter}:\\", None, 0, None, None, None, name, 64)
+    return name.value if ok else ""
+
+
+def set_sparse(fileobj):
+    """Mark an open file sparse so unread areas of a disk image take no space."""
+    if AVAILABLE:
+        import msvcrt
+        ioctl(msvcrt.get_osfhandle(fileobj.fileno()), FSCTL_SET_SPARSE)
 
 
 def keep_awake(on=True):

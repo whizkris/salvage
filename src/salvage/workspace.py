@@ -1,10 +1,16 @@
-"""The work folder for one disc. Everything read from the disc lives here.
+"""The work folder for one disc or disk. Everything read from the source lives here.
 
+Optical discs:
   meta.json   what the disc is (tracks, methods) + its fingerprint
-  map.bin     one byte per sector, see the state constants below
+  map.bin     one byte per sector, see the state constants in states.py
   c2res.bin   uint16 per sector: UNSCANNED, UNREADABLE, or bytes still unreadable (0 = certain)
   user.img    2048 bytes per sector, indexed by LBA (cooked reads)
   raw.img     2352 bytes per sector, indexed by LBA (raw reads)
+Disks (hard disks, SSDs, USB sticks, memory cards, image files):
+  meta.json   what the disk is (model, serial, partitions) + its fingerprint
+  disk.map    sector states as runs, in GNU ddrescue mapfile format
+  disk.img    the copy itself: a plain sector-for-sector image (sparse until read)
+Both:
   log.txt     every pass and every read error, appended
 
 A run can stop at any moment (time budget, unplugged drive, power cut) and the
@@ -16,13 +22,14 @@ import os
 import time
 from array import array
 
+from . import winapi as w
 from .disc import DiscInfo
+from .diskinfo import DiskInfo
 from .drive import COOKED, RAW
+from .rangemap import RangeMap
 
-UNTRIED, GOOD, BAD, CHUNKFAIL, SKIP, GOOD_RAW = 0, 1, 2, 3, 4, 5
-STATE_NAMES = {UNTRIED: "untried", GOOD: "good", BAD: "bad", CHUNKFAIL: "chunk-failed",
-               SKIP: "skipped", GOOD_RAW: "good (raw)"}
-UNSCANNED, UNREADABLE = 0xFFFF, 0xFFFE
+from .states import (BAD, CHUNKFAIL, GOOD, GOOD_RAW, SKIP, STATE_NAMES,  # noqa: F401
+                     UNREADABLE, UNSCANNED, UNTRIED)
 
 
 def atomic_write(path, data):
@@ -43,28 +50,39 @@ class Workspace:
         if os.path.exists(meta_path):
             with open(meta_path, encoding="utf-8") as f:
                 self.meta = json.load(f)
-            stored = DiscInfo.from_json(self.meta["disc"])
+            stored = (DiskInfo.from_json(self.meta["disk"]) if "disk" in self.meta
+                      else DiscInfo.from_json(self.meta["disc"]))
             if info is not None and info.fingerprint() != stored.fingerprint():
                 raise SystemExit(
-                    f"{self.path} belongs to another disc (label '{stored.label}', {stored.sectors:,} "
-                    f"sectors); this one is '{info.label}', {info.sectors:,} sectors. "
-                    f"Use a new folder so two discs' reads are never mixed.")
+                    f"{self.path} belongs to another {stored.source} ({stored.drive_model or 'unknown'}, "
+                    f"label '{stored.label}', {stored.sectors:,} sectors); this one is "
+                    f"{info.drive_model or 'unknown'}, label '{info.label}', {info.sectors:,} sectors. "
+                    f"Use a new folder so two sources' reads are never mixed.")
             self.info = stored
         elif info is None:
-            raise SystemExit(f"{self.path} is not a discrescue work folder (no meta.json)")
+            raise SystemExit(f"{self.path} is not a salvage work folder (no meta.json)")
         else:
             self.info = info
-            self.meta = {"tool": "discrescue", "created": time.strftime("%Y-%m-%d %H:%M:%S"),
-                         "disc": info.to_json(), "check_method": None, "passes": []}
+            self.meta = {"tool": "salvage", "created": time.strftime("%Y-%m-%d %H:%M:%S"),
+                         info.source: info.to_json(), "check_method": None, "passes": []}
             self.save_meta()
         n = self.info.sectors
-        self.map = self._load_bytes("map.bin", n, UNTRIED)
+        self.disk = self.info.source == "disk"
+        self.bs = self.info.block_size
+        self.user_name = "disk.img" if self.disk else "user.img"
         self.c2 = array("H")
-        if os.path.exists(self.p("c2res.bin")):
-            with open(self.p("c2res.bin"), "rb") as f:
-                self.c2.frombytes(f.read())
-        if len(self.c2) != n:
-            self.c2 = array("H", [UNSCANNED]) * n
+        if self.disk:
+            self.map = RangeMap(n)
+            if os.path.exists(self.p("disk.map")):
+                with open(self.p("disk.map"), encoding="ascii") as f:
+                    self.map = RangeMap.from_mapfile(f.read(), n, self.bs)
+        else:
+            self.map = self._load_bytes("map.bin", n, UNTRIED)
+            if os.path.exists(self.p("c2res.bin")):
+                with open(self.p("c2res.bin"), "rb") as f:
+                    self.c2.frombytes(f.read())
+            if len(self.c2) != n:
+                self.c2 = array("H", [UNSCANNED]) * n
         self._user = self._raw = None
 
     def p(self, name):
@@ -96,7 +114,12 @@ class Workspace:
     @property
     def user(self):
         if self._user is None:
-            self._user = self._store("user.img")
+            new = not os.path.exists(self.p(self.user_name))
+            self._user = self._store(self.user_name)
+            if new and self.disk:
+                # full size from the start, but sparse: unread areas take no space and read as zeros
+                w.set_sparse(self._user)
+                self._user.truncate(self.info.sectors * self.bs)
         return self._user
 
     @property
@@ -106,7 +129,7 @@ class Workspace:
         return self._raw
 
     def put_user(self, lba, data):
-        self.user.seek(lba * COOKED)
+        self.user.seek(lba * self.bs)
         self.user.write(data)
 
     def put_raw(self, lba, data):
@@ -114,10 +137,11 @@ class Workspace:
         self.raw.write(data)
 
     def get_user(self, lba, count=1):
-        if not os.path.exists(self.p("user.img")) and self._user is None:
-            return bytes(COOKED * count)
-        self.user.seek(lba * COOKED)
-        return self.user.read(COOKED * count).ljust(COOKED * count, b"\0")
+        size = self.bs * count
+        if not os.path.exists(self.p(self.user_name)) and self._user is None:
+            return bytes(size)
+        self.user.seek(lba * self.bs)
+        return self.user.read(size).ljust(size, b"\0")
 
     def get_raw(self, lba, count=1):
         if not os.path.exists(self.p("raw.img")) and self._raw is None:
@@ -153,6 +177,10 @@ class Workspace:
             if f is not None:
                 f.flush()
                 os.fsync(f.fileno())
+        if self.disk:
+            atomic_write(self.p("disk.map"),
+                         self.map.to_mapfile(self.bs, f"for {self.info.drive_model}").encode("ascii", "replace"))
+            return
         atomic_write(self.p("map.bin"), bytes(self.map))
         atomic_write(self.p("c2res.bin"), self.c2.tobytes())
 
@@ -169,12 +197,38 @@ class Workspace:
         self._user = self._raw = None
 
     # -- summaries ----------------------------------------------------------
+    def mark(self, lo, hi, state, only=None):
+        """Set sectors [lo, hi) to state; with `only`, just those currently in that state."""
+        if self.disk:
+            self.map.set_range(lo, hi, state, only)
+        elif only is None:
+            self.map[lo:hi] = bytes([state]) * (hi - lo)
+        else:
+            self.map[lo:hi] = self.map[lo:hi].replace(bytes([only]), bytes([state]))
+
+    def run_end(self, i, hi):
+        """First sector at or after i (below hi) whose state differs from sector i's; hi if none."""
+        if self.disk:
+            for a, b, st in self.map.iter_runs(i, hi):
+                return b
+            return hi
+        st = self.map[i]
+        j = i
+        while j < hi and self.map[j] == st:
+            j += 1
+        return j
+
     def counts(self, lo=0, hi=None):
+        if self.disk:
+            return {STATE_NAMES[st]: c for st, c in self.map.counts(lo, hi).items() if c}
         seg = self.map[lo:hi if hi is not None else len(self.map)]
         return {name: seg.count(state) for state, name in STATE_NAMES.items() if seg.count(state)}
 
     def runs(self, state, lo=0, hi=None):
+        """[(first, last)] inclusive sector ranges in `state`."""
         hi = len(self.map) if hi is None else hi
+        if self.disk:
+            return [(a, b - 1) for a, b, st in self.map.iter_runs(lo, hi) if st == state]
         out, i, b = [], lo, bytes([state])
         while True:
             i = self.map.find(b, i, hi)

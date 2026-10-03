@@ -265,6 +265,8 @@ def extract_audio(ws):
 
 
 def extract_all(ws):
+    if ws.disk:
+        return []          # the image is the result; file extraction from disks comes next
     kind = ws.info.kind
     out = []
     if kind in ("video-cd", "super-video-cd"):

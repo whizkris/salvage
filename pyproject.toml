@@ -1,18 +1,20 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "discrescue"
-version = "0.1.0"
-description = "Careful, resumable recovery of damaged CDs and DVDs on Windows (Video CD, data, audio, DVD)"
+name = "salvage"
+version = "0.2.0"
+description = "Careful, resumable data recovery on Windows: damaged CDs and DVDs, hard disks, SSDs, USB sticks and memory cards"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Mark Isidore Nicholas Alexander" }]
 
 [project.scripts]
-discrescue = "discrescue.cli:main"
+salvage = "salvage.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

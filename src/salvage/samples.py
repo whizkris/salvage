@@ -1,4 +1,4 @@
-"""Synthetic damaged discs for the FakeDrive: tests, demos (`discrescue --simulate vcd ...`).
+"""Synthetic damaged discs for the FakeDrive: tests, demos (`salvage --simulate vcd ...`).
 
 Every sample is built from scratch (no real disc content), with known damage, so a
 test can check the tool recovers exactly what was recoverable and reports exactly

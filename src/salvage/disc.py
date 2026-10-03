@@ -39,6 +39,9 @@ class Track:
 
 
 class DiscInfo:
+    source = "disc"
+    block_size = 2048
+
     def __init__(self):
         self.drive_model = ""
         self.profile = None

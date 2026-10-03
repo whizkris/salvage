@@ -12,12 +12,14 @@ def _pct(a, b):
 
 
 def build(ws, results):
+    if ws.disk:
+        return build_disk(ws)
     info = ws.info
     m = ws.map
     total = len(m) - m.count(SKIP)
     got = m.count(GOOD) + m.count(GOOD_RAW)
     lines = ["DISC RECOVERY REPORT", "=" * 20, "",
-             f"Made:      {time.strftime('%Y-%m-%d %H:%M')} by discrescue",
+             f"Made:      {time.strftime('%Y-%m-%d %H:%M')} by salvage",
              f"Disc:      {info.media_name}, {KIND_TEXT.get(info.kind, info.kind)}",
              f"Label:     {info.label or '(none)'}",
              f"Drive:     {info.drive_model or 'unknown'}",
@@ -114,3 +116,74 @@ def write(ws, results):
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
     return path, text
+
+
+def _where(info, lo_byte):
+    p = info.partition_at(lo_byte)
+    if not p:
+        return "outside any partition"
+    lab = f" '{p.label}'" if p.label else ""
+    return f"partition {p.index} ({p.fs or p.type_name}{lab})"
+
+
+def build_disk(ws):
+    from .blockdev import human_size as hs
+    info, m, bs = ws.info, ws.map, ws.bs
+    c = m.counts()
+    got, bad = c.get(GOOD, 0), c.get(BAD, 0)
+    pending = c.get(UNTRIED, 0) + c.get(CHUNKFAIL, 0)
+    total = len(m)
+    lines = ["DISK RECOVERY REPORT", "=" * 20, "",
+             f"Made:      {time.strftime('%Y-%m-%d %H:%M')} by salvage",
+             f"Device:    {info.drive_model or 'unknown'}"
+             + (f" (disk {info.disk_number})" if info.disk_number is not None else ""),
+             f"Kind:      {info.media_name}"]
+    if info.serial:
+        lines.append(f"Serial:    {info.serial}")
+    lines += ["", "COPYING THE DISK",
+              f"  {hs(got * bs)} of {hs(info.size)} copied ({_pct(got, total)}; {got:,} of {total:,} sectors)."]
+    if bad:
+        lines.append(f"  {hs(bad * bs)} ({bad:,} sectors) could not be read and are zeros in the copy.")
+    if pending:
+        lines.append(f"  {hs(pending * bs)} not tried yet: run the same command again to continue.")
+    if not bad and not pending:
+        lines.append("  Every sector was read. The copy is complete and exact.")
+    lines += ["  The copy is disk.img in the work folder, sector for sector. disk.map lists every",
+              "  unreadable range in GNU ddrescue format (ddrescueview can draw it).", ""]
+
+    if bad or pending:
+        lines.append("WHERE THE DAMAGE IS")
+        for p in info.partitions:
+            lo, hi = p.start // bs, min(-(-p.end // bs), total)
+            pb = m.count(BAD, lo, hi)
+            pp = m.count(UNTRIED, lo, hi) + m.count(CHUNKFAIL, lo, hi)
+            if pb or pp:
+                lines.append(f"  {_where(info, p.start)}: {hs(pb * bs)} unreadable"
+                             + (f", {hs(pp * bs)} not tried yet" if pp else ""))
+            else:
+                lines.append(f"  {_where(info, p.start)}: no damage")
+        runs = ws.runs(BAD)
+        if runs:
+            lines.append(f"  Unreadable areas ({len(runs):,}):")
+            for a, b in runs[:25]:
+                n = b - a + 1
+                lines.append(f"    at {a * bs / 1e6:>12,.3f} MB  {n:>9,} sector{'s' if n > 1 else ' '}  "
+                             f"({hs(n * bs)}) in {_where(info, a * bs)}")
+            if len(runs) > 25:
+                lines.append(f"    ... and {len(runs) - 25:,} more (all of them are in disk.map)")
+        lines.append("")
+    if info.notes:
+        lines.append("NOTES")
+        lines += [f"  {n}." for n in info.notes]
+        lines.append("")
+
+    lines.append("WHAT NEXT")
+    if pending:
+        lines.append("  Run the rescue again to continue where it stopped.")
+    elif bad:
+        lines.append("  The unreadable sectors failed every try. 'salvage rescue ... --retry-bad' tries them once "
+                     "more; stop if the disk clicks, gets hot or slows down, since each pass wears it further.")
+    lines.append("  From now on work only from disk.img; leave the original device alone.")
+    lines.append("  To get files out today: 7-Zip opens disk.img (FAT, exFAT, NTFS, ext), and PhotoRec finds "
+                 "deleted photos and documents in it. A built-in file extractor is next on salvage's list.")
+    return "\n".join(lines) + "\n"
