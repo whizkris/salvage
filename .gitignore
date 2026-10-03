@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.venv/
+# never commit a work folder: it holds the contents of someone's disc
+*.img
+*.iso
+map.bin
+c2res.bin
+recovered/

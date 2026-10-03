@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "discrescue"
+version = "0.1.0"
+description = "Careful, resumable recovery of damaged CDs and DVDs on Windows (Video CD, data, audio, DVD)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+authors = [{ name = "Mark Isidore Nicholas Alexander" }]
+
+[project.scripts]
+discrescue = "discrescue.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
