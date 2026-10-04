@@ -70,9 +70,18 @@ class TestPngPieces(unittest.TestCase):
         r, got = self.result(self.layout(data, 32768, [1], [random.Random(6).randbytes(2 * 32768)]), 32768)
         self.assertEqual((r.status, got), ("repaired", data))
 
-    def test_piece_smaller_than_a_chunk_is_reported_not_faked(self):
-        data = image("photo-64k.png")              # 64 KB chunks cut into 4 KB pieces
-        r, got = self.result(self.layout(data, 4096, [2, 3, 5], [bytes(4096)] * 3), 4096)
+    def test_pieces_smaller_than_a_chunk(self):
+        """64 KB data chunks cut into 4-8 KB pieces: no single join can finish a chunk, so each one is proved by
+        decompressing across it (and the chunk's checksum once it does end)."""
+        data = image("photo-64k.png")
+        r, got = self.result(self.layout(data, 4096, [2, 3, 5], [bytes(4096), random.Random(7).randbytes(8192),
+                                                                   image("other-8k.png")[4096:12288]]), 4096)
+        self.assertEqual((r.status, got, len(r.extents)), ("repaired", data, 4))
+
+    def test_missing_piece_is_reported_not_faked(self):
+        data = image("photo-64k.png")
+        img = self.layout(data[:5 * 4096], 4096, [], [])           # everything after 20 KB is gone
+        r, got = self.result(img, 4096)
         self.assertEqual(r.status, "broken")
         self.assertEqual(got, data[:len(got)], "what is kept must be the image's own bytes")
 

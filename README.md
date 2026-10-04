@@ -164,8 +164,9 @@ C2 fall back to re-read and compare. Details and the hard-won gotchas: [docs/NOT
   the row above. Up to 4 pieces. A photo whose pieces cannot all be found is saved as far as it is its own,
   and marked; it is never filled in with something else. Progressive JPEGs are not checked.
 - **PNG images stored in pieces too.** Every PNG chunk carries a checksum, so a join only counts when the
-  chunk it completes has the right CRC-32 and is followed by a real chunk. A piece smaller than one of the
-  image's data chunks cannot be proved and is reported incomplete instead.
+  chunk it completes has the right CRC-32 and is followed by a real chunk. When a piece is smaller than one
+  of the image's data chunks, the join is checked by decompressing across it (every row of pixels must start
+  with a valid filter byte), and the chunk's checksum still has to match where it ends.
 - Every file whose bytes fall in unreadable sectors is saved with zeros there and listed in
   `files.csv` with the exact number of bytes lost.
 

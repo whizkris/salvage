@@ -239,3 +239,15 @@ What it relies on, to confirm on the first real phone:
 * CI (.github/workflows/ci.yml): tests on Windows with Python 3.10 / 3.12 / 3.14, the JPEG stress test, an exe
   build + smoke test as an artifact. Running the suite on Python 3.11 locally found a 3.12-only f-string
   (multi-line expression) in diskinfo.py that broke every import on older Pythons.
+
+# PNG pieces smaller than a chunk (v0.13.0)
+
+* When no continuation can finish the failing chunk (a piece smaller than an IDAT chunk), png.py finds where
+  decompressing the chained data first fails (zlib error or a row filter byte > 4, at 256-byte resolution),
+  tries only the cluster boundaries just before it, and tests each continuation from a zlib decompressor
+  snapshot (Decompress.copy()) at the cut: one cluster must inflate cleanly with valid row filter bytes. The
+  chunk's CRC is still checked once it completes, so a wrong guess fails later and is backed out.
+* A chunk can span several pieces: cut ranges are computed in chained (virtual) positions and mapped into the
+  last piece (computing them from the first piece's absolute offsets was a bug: 3 layouts failed).
+* tools/fixtures/png_stress.py (now in CI): 40/40 exact, 0 wrong, 0.7 s (was 35 exact, 5 incomplete).
+* CI actions moved to checkout / setup-python / upload-artifact v7 (Node 20 deprecation warnings).
