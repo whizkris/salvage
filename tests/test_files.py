@@ -133,7 +133,7 @@ class TestReaders(Base):
     @unittest.skipUnless(os.path.exists(SEVEN_ZIP), "7-Zip not installed")
     def test_live_files_agree_with_7zip(self):
         path = os.path.join(TMP, "card-fat32.img")
-        out = subprocess.run([SEVEN_ZIP, "l", "-slt", path], capture_output=True, text=True,
+        out = subprocess.run([SEVEN_ZIP, "l", "-slt", "-sccUTF-8", path], capture_output=True, text=True,
                              encoding="utf-8").stdout
         listed, cur = set(), {}
         for line in out.splitlines() + [""]:
@@ -449,7 +449,7 @@ class TestHfsPlus(Base):
 
     @unittest.skipUnless(os.path.exists(SEVEN_ZIP), "7-Zip not installed")
     def test_agrees_with_7zip(self):
-        out = subprocess.run([SEVEN_ZIP, "l", "-slt", self.path], capture_output=True, text=True,
+        out = subprocess.run([SEVEN_ZIP, "l", "-slt", "-sccUTF-8", self.path], capture_output=True, text=True,
                              encoding="utf-8").stdout
         listed, cur = set(), {}
         for line in out.splitlines() + [""]:
@@ -492,7 +492,7 @@ class TestApfs(Base):
     @unittest.skipUnless(os.path.exists(SEVEN_ZIP), "7-Zip not installed")
     def test_agrees_with_7zip(self):
         path = os.path.join(TMP, "mac-apfs.img")
-        out = subprocess.run([SEVEN_ZIP, "l", "-slt", path], capture_output=True, text=True, encoding="utf-8").stdout
+        out = subprocess.run([SEVEN_ZIP, "l", "-slt", "-sccUTF-8", path], capture_output=True, text=True, encoding="utf-8").stdout
         listed, cur = set(), {}
         for line in out.splitlines() + [""]:
             if not line.strip():
