@@ -27,7 +27,7 @@ Pure Python standard library. Nothing to install, no drivers.
 | Files on those disks: FAT, exFAT, NTFS | every file the filesystem still lists, every **deleted** file whose entry survived (with its name and folder), then **carving** finds photos, videos and documents by content in the space left over | a deleted file whose space was reused is gone (salvage says which ones); carved files have no names, and a file stored in pieces carves badly |
 | SSD | the same copy: damaged and failing areas are saved | on SSDs with TRIM, files deleted a while ago are erased by the drive itself and cannot come back. salvage says so instead of pretending |
 | BitLocker / encrypted partitions | copied as they are | you need the recovery key to open them from the copy |
-| Phones | not yet | modern phones are encrypted: deleted data cannot come back, but a pull of what is still there is on the roadmap |
+| Android phones | copies everything still reachable over USB, most precious first: recently deleted photos still in the phone's bin, the camera, screenshots, WhatsApp/Telegram/Signal media, documents, recordings, then the rest; contacts and call log (and texts where Android allows) | phones encrypt their storage: anything deleted and emptied from the bin cannot be undeleted by any software, and chats live in app-private storage (use the app's own backup) |
 
 ## Use
 
@@ -39,6 +39,17 @@ salvage files D:\rescue\holiday-2002               disks: live files, deleted fi
 salvage status D:\rescue\holiday-2002
 salvage extract D:\rescue\holiday-2002             discs: rebuild files + report from the copy
 ```
+
+For a phone: turn on USB debugging (Settings > About phone > tap *Build number* 7 times, then
+Developer options > USB debugging), plug it in, unlock it, tap *Allow*, then:
+
+```
+salvage phone D:\rescue\my-phone                 copy it off; run again any time to continue
+salvage phone D:\rescue\my-phone --only deleted,camera --verify
+```
+
+It needs Google's adb (the free *SDK Platform-Tools* zip). salvage finds it on PATH, in the Android
+SDK, or in `C:\platform-tools`.
 
 `salvage files` also works on any disk image, including one made by another tool:
 `salvage files old-card.img --out D:\recovered`. Add `--list` to see what would come back
@@ -116,7 +127,7 @@ C2 fall back to re-read and compare. Details and the hard-won gotchas: [docs/NOT
 - [x] Files out of a disk copy: FAT / exFAT / NTFS, including deleted files
 - [x] Carving: photos, videos and documents found by their contents when the filesystem is gone
 - [ ] NTFS-compressed files, ext4, HFS+/APFS, backup boot sectors when the main one is wiped
-- [ ] Phones: copy everything still reachable off an Android phone
+- [x] Phones: copy everything still reachable off an Android phone (simulated so far; first real phone run pending)
 - [ ] A simple window on top for people who don't use a terminal
 
 ## Tests

@@ -102,3 +102,20 @@ Carving on the raw images found every JPEG/PNG/PDF/ZIP byte-exact with no false 
 
 Not done: NTFS LZNT1 decompression, EFS, ext4/HFS+/APFS, FAT32/NTFS backup boot sectors when the
 primary is wiped, $LogFile / USN journal, fragmented carving.
+
+# Android phones (Phase 3)
+
+Built 4 Oct 2026 against a simulated phone (fakephone.py); **not yet run on a real phone**.
+adb found on this laptop at %LOCALAPPDATA%\Android\Sdk\platform-tools (v36.0.0).
+
+What it relies on, to confirm on the first real phone:
+* `find /sdcard/ -type f -exec stat -c '%s %Y %n' {} +` (toybox) lists every file with size and mtime in one call.
+* `adb pull -a f1 f2 ... dir` copies many files per call (batches of 200 or ~24 KB of paths, one folder each);
+  a failed batch is retried file by file, and names Windows refuses (`:` `?` ...) are pulled one at a time to
+  a safe local name.
+* `content query` for contacts and the call log works for the shell user on most phones; SMS is refused on
+  recent Android (reported, not an error).
+* Android 11+ MediaStore trash: hidden `.trashed-<expiry>-<name>` files beside the originals, kept 30 days.
+* `md5sum` (toybox) for `--verify`.
+* Android/data and Android/obb are usually closed to adb on Android 11+; listed as "kept out", not failures.
+* A phone with a broken screen cannot approve USB debugging; an OTG mouse sometimes gets past the prompt.

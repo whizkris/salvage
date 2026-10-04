@@ -13,6 +13,7 @@ import argparse
 import os
 import re
 import shutil
+import subprocess
 import sys
 
 from . import __version__
@@ -90,10 +91,22 @@ def cmd_devices(a):
         extra = "  (Windows runs from this disk)" if d["system"] else ""
         print(f"disk{d['number']:<3} {blockdev.kind_of(d):<24} {size:>9}  {d['model'] or 'unknown model'}"
               f"  [{letters}]{extra}")
+    from . import phone
+    exe = phone.find_adb()
+    if exe:
+        try:
+            for s, state, props in phone.Adb(exe).devices():
+                found = True
+                what = {"device": "ready", "unauthorized": "unlock it and tap Allow on the USB debugging prompt",
+                        "offline": "offline: re-plug and unlock"}.get(state, state)
+                print(f"phone   {props.get('model', 'Android phone').replace('_', ' '):<24} {s}  -  {what}")
+        except (OSError, subprocess.SubprocessError):
+            pass
     if not found:
         print("Nothing found. Plug the device in and try again.")
         return EXIT_ERROR
     print("\nReading a whole disk needs Terminal opened as administrator; CD/DVD drives do not.")
+    print("Phones need USB debugging on" + ("" if exe else ", and Google's adb (SDK Platform-Tools)") + ".")
     return EXIT_OK
 
 
@@ -253,6 +266,71 @@ def cmd_files(a):
     return EXIT_OK
 
 
+def open_phone(serial):
+    from . import phone
+    if serial and serial.lower().startswith("sim:"):
+        from . import fakephone
+        return fakephone.sample_phone()
+    exe = phone.find_adb()
+    if not exe:
+        raise SystemExit("adb was not found. Install Google's 'SDK Platform-Tools' (a free zip), unzip it to "
+                         "C:\\platform-tools, or set SALVAGE_ADB to the full path of adb.exe")
+    adb = phone.Adb(exe)
+    devs = adb.devices()
+    if serial:
+        devs = [d for d in devs if d[0] == serial]
+    if not devs:
+        raise SystemExit("No phone found. Plug it in with a data cable, unlock it, and turn on USB debugging "
+                         "(Settings > About phone > tap Build number 7 times, then Developer options > USB "
+                         "debugging).")
+    if len(devs) > 1:
+        raise SystemExit("Several phones are connected; choose one with --serial: "
+                         + ", ".join(f"{d[0]} ({d[2].get('model', '?')})" for d in devs))
+    s, state, props = devs[0]
+    if state == "unauthorized":
+        raise SystemExit("The phone has not allowed this computer yet: unlock it and tap 'Allow' on the "
+                         "'Allow USB debugging?' prompt (tick 'Always allow'), then run again.")
+    if state != "device":
+        raise SystemExit(f"The phone is connected but '{state}'; unplug it, plug it back in and unlock it.")
+    adb.serial = s
+    return adb
+
+
+def cmd_phone(a):
+    from . import phone
+    adb = open_phone(a.serial)
+    info = phone.device_info(adb)
+    pull = phone.PhonePull(adb, a.folder, max_minutes=a.max_minutes, verify=a.verify)
+    if a.serial and a.serial.lower().startswith("sim:"):
+        pull.patience = 1
+    pull.load(info)
+    print(f"{info['manufacturer']} {info['model']}, Android {info['android']}: copying into {pull.folder}")
+    only = set(a.only.split(",")) if a.only else None
+    if only and only - set(phone.CATEGORY_NAMES):
+        raise SystemExit(f"--only takes: {', '.join(phone.CATEGORY_NAMES)}")
+    code = EXIT_OK
+    try:
+        result = pull.run(only)
+        if result == "out-of-time":
+            code = EXIT_OUT_OF_TIME
+            print("time budget used up; everything copied so far is kept, run again to continue")
+        elif not a.no_messages:
+            pull.extras()
+    except phone.DeviceGone as e:
+        code = EXIT_DRIVE_LOST
+        print(f"STOPPED: the phone went away ({e}). Everything copied so far is kept; reconnect and run again.")
+    finally:
+        pull.save(force=True)
+    text = phone.report(pull.state)
+    path = os.path.join(pull.folder, "REPORT.txt")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    print()
+    print(text)
+    print(f"Report saved to {path}")
+    return code
+
+
 def cmd_status(a):
     ws = Workspace(a.folder)
     print(describe(ws.info))
@@ -305,6 +383,16 @@ def main(argv=None):
     p.add_argument("--no-carve", action="store_true", help="skip carving")
     p.add_argument("--ignore-space", action="store_true", help="start even if the destination looks too small")
     p.set_defaults(fn=cmd_files)
+
+    p = sub.add_parser("phone", help="copy everything reachable off an Android phone (USB debugging on)")
+    p.add_argument("folder", help="where to put the copy (created if new; reused to continue)")
+    p.add_argument("--serial", help="which phone, if several are plugged in (see 'salvage devices'); "
+                                    "sim:phone for a simulated one")
+    p.add_argument("--only", help="comma-separated: deleted,camera,pictures,messaging,documents,audio,videos,other")
+    p.add_argument("--no-messages", action="store_true", help="skip contacts, text messages and call log")
+    p.add_argument("--verify", action="store_true", help="also compare every file's MD5 with the phone's (slower)")
+    p.add_argument("--max-minutes", type=float, default=None, help="stop after this long; run again to continue")
+    p.set_defaults(fn=cmd_phone)
 
     p = sub.add_parser("status", help="show how far a work folder has got")
     p.add_argument("folder")
