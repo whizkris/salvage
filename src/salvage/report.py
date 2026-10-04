@@ -177,6 +177,9 @@ def build_disk(ws):
         lines += [f"  {n}." for n in info.notes]
         lines.append("")
 
+    files = ws.meta.get("files")
+    if files:
+        lines.append(build_files(files))
     lines.append("WHAT NEXT")
     if pending:
         lines.append("  Run the rescue again to continue where it stopped.")
@@ -184,6 +187,44 @@ def build_disk(ws):
         lines.append("  The unreadable sectors failed every try. 'salvage rescue ... --retry-bad' tries them once "
                      "more; stop if the disk clicks, gets hot or slows down, since each pass wears it further.")
     lines.append("  From now on work only from disk.img; leave the original device alone.")
-    lines.append("  To get files out today: 7-Zip opens disk.img (FAT, exFAT, NTFS, ext), and PhotoRec finds "
-                 "deleted photos and documents in it. A built-in file extractor is next on salvage's list.")
+    if not files:
+        lines.append(f"  Get the files out: salvage files \"{ws.path}\"  (live and deleted files, then carving).")
+    return "\n".join(lines) + "\n"
+
+
+def build_files(s):
+    """The FILES section, from files.Recovery.summary()."""
+    from .blockdev import human_size as hs
+    lines = ["FILES"]
+    for p in s["partitions"]:
+        head = f"  {p['name']} ({p['fs'] or 'unknown'})"
+        if p["status"] != "read":
+            lines.append(f"{head}: {p['status']}.")
+            continue
+        lines.append(f"{head}: {p['live']:,} files, {p['deleted']:,} deleted files found")
+        if p["deleted"]:
+            ok = p["deleted"] - p["overwritten"]
+            lines.append(f"    deleted files: {ok:,} look intact"
+                         + (f", {p['overwritten']:,} partly or wholly overwritten since (saved anyway, may be "
+                            f"garbage)" if p["overwritten"] else ""))
+        if p["damaged"]:
+            lines.append(f"    {p['damaged']:,} file(s) have bytes in unreadable sectors (zeros there)")
+        if p["unreadable"]:
+            lines.append(f"    {p['unreadable']:,} compressed or encrypted file(s) listed but not saved")
+        for n in p["notes"]:
+            lines.append(f"    note: {n}")
+    if s["carved"]:
+        total = sum(v[0] for v in s["carved"].values())
+        lines.append(f"  Found by content (carved): {total:,} files")
+        for ext, (n, size, damaged) in sorted(s["carved"].items()):
+            lines.append(f"    {ext:<5} {n:>6,}  {hs(size):>9}" + (f"   {damaged:,} with unreadable parts" if damaged else ""))
+        lines.append("    Carved files have no names or folders. A file that was stored in pieces comes out "
+                     "cut short or mixed with other data; open them to check.")
+    if s["damaged"]:
+        lines.append(f"  Files with unreadable parts ({s['damaged_total']:,}):")
+        for d in s["damaged"][:25]:
+            lines.append(f"    {d['path']}  ({d['lost']:,} of {d['size']:,} bytes lost)")
+        if s["damaged_total"] > 25:
+            lines.append("    ... the rest are in files.csv")
+    lines.append(f"  Everything is in {s['out']}, listed in files.csv.")
     return "\n".join(lines) + "\n"

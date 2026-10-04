@@ -78,3 +78,27 @@ Not yet run elevated against a real failing disk.
 * Read timeouts: how long does a bad sector take on a USB stick vs a SATA disk, and does the
   USB bridge reset (device vanishes) after a run of bad reads?
 * Does a disk that drops off the bus come back under the same PhysicalDrive number?
+
+# Files (Phase 2)
+
+Checked 4 Oct 2026 against real images made by mkfs.vfat 4.2, mkfs.exfat (exfatprogs) and mkntfs
+(ntfs-3g) inside Docker, filled by the Linux drivers: 20/20 files byte-exact on each of FAT32, exFAT and
+NTFS, including 7 deleted files and a deleted folder per volume; 7-Zip 26.03 lists the same live files.
+Carving on the raw images found every JPEG/PNG/PDF/ZIP byte-exact with no false finds, and
+218 MB/s with 0 false finds on 512 MB of random data.
+
+* FAT deleted long names: the 8-bit LFN checksum is satisfied by *some* first byte for almost any short
+  name, so it only proves a match when that byte is the long name's first letter (short names are
+  generated from the long name).
+* FAT deleted folders: their chain is gone; read cluster by cluster while the data still looks like
+  directory entries and the clusters are free.
+* exFAT: entry-set checksums are verified only for live sets (a deleted set's type bytes changed, but
+  are excluded anyway; torn live sets are skipped).
+* NTFS: update-sequence stride is 512 bytes. Extension records (base reference set) donate their data
+  runs to the base record. A deleted file whose parent record has a different sequence number goes
+  to `/$orphans/`.
+* Linux vfat did not reuse a freed gap for the next big file, so the "overwritten" fixture file is
+  in fact intact; the test therefore asserts "wrong content implies flagged", not the reverse.
+
+Not done: NTFS LZNT1 decompression, EFS, ext4/HFS+/APFS, FAT32/NTFS backup boot sectors when the
+primary is wiped, $LogFile / USN journal, fragmented carving.

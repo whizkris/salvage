@@ -24,6 +24,7 @@ Pure Python standard library. Nothing to install, no drivers.
 |---|---|---|
 | CD / DVD: Video CD, data, audio, DVD-Video | reads every sector it can, checks raw sectors with the drive's own per-byte error flags (C2), rebuilds `.mpg` / files / `.wav` / `.iso` | holes in the disc's reflective layer are permanent; copy-protected DVDs are not decrypted |
 | Hard disk, USB stick, memory card | copies the whole disk sector for sector into `disk.img`, skipping past bad patches and coming back for them, then names every unreadable area and the partition it is in | a disk that clicks or grinds needs a clean-room lab, not software |
+| Files on those disks: FAT, exFAT, NTFS | every file the filesystem still lists, every **deleted** file whose entry survived (with its name and folder), then **carving** finds photos, videos and documents by content in the space left over | a deleted file whose space was reused is gone (salvage says which ones); carved files have no names, and a file stored in pieces carves badly |
 | SSD | the same copy: damaged and failing areas are saved | on SSDs with TRIM, files deleted a while ago are erased by the drive itself and cannot come back. salvage says so instead of pretending |
 | BitLocker / encrypted partitions | copied as they are | you need the recovery key to open them from the copy |
 | Phones | not yet | modern phones are encrypted: deleted data cannot come back, but a pull of what is still there is on the roadmap |
@@ -34,9 +35,14 @@ Pure Python standard library. Nothing to install, no drivers.
 salvage devices                                    what is plugged in: CD/DVD drives and disks
 salvage identify E:                                what is on it (reads a few sectors, never writes)
 salvage rescue E: D:\rescue\holiday-2002           copy it off; run again any time to continue
+salvage files D:\rescue\holiday-2002               disks: live files, deleted files, then carving
 salvage status D:\rescue\holiday-2002
-salvage extract D:\rescue\holiday-2002             rebuild files + report from the copy, no device needed
+salvage extract D:\rescue\holiday-2002             discs: rebuild files + report from the copy
 ```
+
+`salvage files` also works on any disk image, including one made by another tool:
+`salvage files old-card.img --out D:\recovered`. Add `--list` to see what would come back
+without saving anything, or `--deleted-only` to skip files that are still there.
 
 A source can be:
 
@@ -85,12 +91,31 @@ sectors (Video CD video, audio) with the drive's C2 error flags. A flag-free rea
 A damaged sector is rebuilt byte by byte from reads where that byte was not flagged. Drives without
 C2 fall back to re-read and compare. Details and the hard-won gotchas: [docs/NOTES.md](docs/NOTES.md).
 
+**Files** (`salvage files`), always from the copy:
+
+- **FAT12/16/32:** follows each file's cluster chain. Deleted files keep their directory entry and
+  first cluster. They are read as one piece from there, which is right for most files written in
+  one go. An 8.3 name loses its first letter (`_MG_0003.JPG`); long names survive whole. A bad
+  sector in the FAT is replaced from the backup copy.
+- **exFAT:** deleted entries keep name, first cluster and length, and files written in one piece say
+  so, so they come back exactly.
+- **NTFS:** walks every record in the MFT instead of the folder indexes. That finds deleted files with
+  their full path and cluster list until their record is reused.
+- **Overwritten?** Each deleted file's clusters are checked against the allocation map. If something
+  now lives there, the file is saved anyway but flagged.
+- **Carving:** JPEG, PNG, GIF, PDF, ZIP (and docx/xlsx/pptx/odt/apk), MP4/MOV/HEIC/3GP, WAV/AVI/WebP.
+  Only sector-aligned starts count, each type's own structure says where it ends, and space already
+  owned by recovered files is skipped.
+- Every file whose bytes fall in unreadable sectors is saved with zeros there and listed in
+  `files.csv` with the exact number of bytes lost.
+
 ## Roadmap
 
 - [x] CDs and DVDs: Video CD, data, audio, DVD-Video
 - [x] Whole disks: hard disks, SSDs, USB sticks, memory cards, image files
-- [ ] Files out of a disk copy: FAT / exFAT / NTFS, including deleted files
-- [ ] Carving: photos, videos and documents found by their contents when the filesystem is gone
+- [x] Files out of a disk copy: FAT / exFAT / NTFS, including deleted files
+- [x] Carving: photos, videos and documents found by their contents when the filesystem is gone
+- [ ] NTFS-compressed files, ext4, HFS+/APFS, backup boot sectors when the main one is wiped
 - [ ] Phones: copy everything still reachable off an Android phone
 - [ ] A simple window on top for people who don't use a terminal
 
@@ -99,6 +124,11 @@ C2 fall back to re-read and compare. Details and the hard-won gotchas: [docs/NOT
 `python -m unittest discover -s tests` runs every engine against simulated devices that fail like
 real ones (dead sectors, weak sectors that read on a later try, drives that vanish mid-run) and
 compares every recovered byte with the truth.
+
+The filesystem tests use **real** FAT32, exFAT and NTFS images in `tests/fixtures`. They were made by
+the genuine Linux `mkfs` tools, filled with files, then had some files and a folder deleted.
+`tools/fixtures/make-fixtures.ps1` rebuilds them in a throwaway Docker container. If 7-Zip is
+installed, a test also checks salvage's file list against 7-Zip's.
 
 ## Licence
 

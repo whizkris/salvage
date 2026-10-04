@@ -202,6 +202,57 @@ def cmd_extract(a):
     return EXIT_OK
 
 
+def cmd_files(a):
+    from . import files
+    from .fs import Image
+    ws = None
+    if os.path.isdir(a.source):
+        ws = Workspace(a.source)
+        img = Image.from_workspace(ws)
+        info = ws.info
+        out = a.out or ws.p("recovered")
+        pending = ws.map.count(UNTRIED) + ws.map.count(CHUNKFAIL)
+        if pending:
+            print(f"Note: the copy is not finished ({pending:,} sectors not tried yet); files in that area "
+                  f"will show as damaged. Run 'rescue' again first for the best result.")
+    elif os.path.isfile(a.source):
+        dev = blockdev.FileDevice(a.source)
+        try:
+            info = diskinfo.identify(dev, log=lambda *x: None)
+        finally:
+            dev.close()
+        img = Image(a.source)
+        out = a.out or os.path.splitext(os.path.abspath(a.source))[0] + "-recovered"
+    else:
+        raise SystemExit(f"{a.source} is neither a work folder nor an image file")
+    if not info.partitions:
+        print("No partitions or filesystem found; carving the whole disk instead.")
+    try:
+        rec = files.run(img, info, out, live=not a.deleted_only, deleted=not a.no_deleted,
+                        do_carve=not a.no_carve, only=set(a.partition or ()) or None,
+                        list_only=a.list, ignore_space=a.ignore_space)
+    finally:
+        img.close()
+    summary = rec.summary()
+    text = report.build_files(summary)
+    if ws is not None and not a.list:
+        ws.meta["files"] = summary
+        ws.save_meta()
+        path, _ = report.write(ws, [])
+        ws.close()
+    else:
+        if ws is not None:
+            ws.close()
+        path = os.path.join(out, "FILES.txt")
+        os.makedirs(out, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+    print()
+    print(text)
+    print(f"Report saved to {path}")
+    return EXIT_OK
+
+
 def cmd_status(a):
     ws = Workspace(a.folder)
     print(describe(ws.info))
@@ -242,6 +293,18 @@ def main(argv=None):
     p = sub.add_parser("extract", help="rebuild files and the report from a work folder (no device needed)")
     p.add_argument("folder")
     p.set_defaults(fn=cmd_extract)
+
+    p = sub.add_parser("files", help="get files out of a disk copy: live files, deleted files, carving")
+    p.add_argument("source", help="a work folder made by 'rescue', or any disk image file")
+    p.add_argument("--out", help="where to save the files (default: the work folder's 'recovered' folder, "
+                                 "or <image>-recovered next to an image file)")
+    p.add_argument("--list", action="store_true", help="only list what would come back (files.csv), save nothing")
+    p.add_argument("--partition", type=int, action="append", help="only this partition number (repeatable)")
+    p.add_argument("--deleted-only", action="store_true", help="only deleted files (and carving)")
+    p.add_argument("--no-deleted", action="store_true", help="skip deleted files")
+    p.add_argument("--no-carve", action="store_true", help="skip carving")
+    p.add_argument("--ignore-space", action="store_true", help="start even if the destination looks too small")
+    p.set_defaults(fn=cmd_files)
 
     p = sub.add_parser("status", help="show how far a work folder has got")
     p.add_argument("folder")

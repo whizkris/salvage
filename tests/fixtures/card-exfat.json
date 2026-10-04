@@ -1,0 +1,146 @@
+{
+ "fs": "exfat",
+ "seed": "exfat",
+ "files": [
+  {
+   "path": "/DCIM/100CAMERA/IMG_0001.JPG",
+   "size": 7552,
+   "sha256": "ed1505f662ceda9a9b8e5d06c97d9dc45a17ef8d3d05ee58a7863b138362e7a4",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/DCIM/100CAMERA/IMG_0002.JPG",
+   "size": 8034,
+   "sha256": "8bb3d8c4fb60bd3b0c4bf547d005e661cd9048fdb3e75711b3509b28ea5b3a2a",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/DCIM/100CAMERA/IMG_0003.JPG",
+   "size": 9318,
+   "sha256": "73158555445b872977e35c2c73fdae9c7695993c5e6f4e6c4b0db635529d876a",
+   "deleted": true,
+   "overwritten": false
+  },
+  {
+   "path": "/DCIM/100CAMERA/IMG_0004.JPG",
+   "size": 9810,
+   "sha256": "89a45a5816c52b2bc50e1e692402f96efb95c5a35ecae419a49108d5b0339939",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/DCIM/100CAMERA/IMG_0005.JPG",
+   "size": 11594,
+   "sha256": "8071dfa0178e788682df2fac28fffe1555af819c60a15ec55173e530821fe682",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/DCIM/100CAMERA/IMG_0006.JPG",
+   "size": 12207,
+   "sha256": "f6759a6ee04f826e820d4d626d313807c7c8d5330d7b71c7525f644a10e8005f",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/DCIM/100CAMERA/IMG_0007.JPG",
+   "size": 13823,
+   "sha256": "5eeedc038d4decd246ef2cb2939f3b2c39fd8ed230b274af776baa2237fbbfd9",
+   "deleted": true,
+   "overwritten": false
+  },
+  {
+   "path": "/DCIM/100CAMERA/IMG_0008.JPG",
+   "size": 14382,
+   "sha256": "2f9093360a5aef36b92a3158ab40385006418e1a939c4ecd4112451e4072fc96",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/DCIM/100CAMERA/PANORAMA.PNG",
+   "size": 14508,
+   "sha256": "a259de2e332f0dca0eecdc5965da797ed211f6320b5958266e7cb1a733eaf11f",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/Documents/A rather long file name, with spaces and caf\u00e9.txt",
+   "size": 5000,
+   "sha256": "bed02f3bf42027b2b677cfa3ffbbb5354491c32bf2c91a1a37d332ecf23353e2",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/Documents/archive.zip",
+   "size": 7088,
+   "sha256": "8253df523af258c34aff66d027a0972f0311786110fcd5f72c8acea4338ae759",
+   "deleted": true,
+   "overwritten": false
+  },
+  {
+   "path": "/Documents/notes.txt",
+   "size": 1240,
+   "sha256": "18efb23a0a3ed48484a67cc9623900dd22c375475527653ccc0099f629683be7",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/Documents/report.pdf",
+   "size": 591,
+   "sha256": "d79fb5bc07b1fc054446e0b655303391954cc8c7b0c30feeba1045f229d62877",
+   "deleted": true,
+   "overwritten": false
+  },
+  {
+   "path": "/Documents/tiny.txt",
+   "size": 44,
+   "sha256": "ec86d3579708a2f81f0291cdd0a71d34d5930d0f8dc5807d5444d93033a8d132",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/Trip/day1.jpg",
+   "size": 5214,
+   "sha256": "7296dbd54f397be1c9323393b759ae576cf6cafac01d11ec1a305a5cf28f2319",
+   "deleted": true,
+   "overwritten": false
+  },
+  {
+   "path": "/Trip/day2.jpg",
+   "size": 5216,
+   "sha256": "6c042fbf6280d56b9aac4ac711bcbf5797001c87be3f7f03bc24b239e2be8de1",
+   "deleted": true,
+   "overwritten": false
+  },
+  {
+   "path": "/Video/clip.bin",
+   "size": 400000,
+   "sha256": "4c4e147628fc48c7deacb074569f6080ee935f9d9ba11aaf13f3503d17987c57",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/filler/a.bin",
+   "size": 60000,
+   "sha256": "b16559ead999af67df5018bf1eb2738fcc51ddfcaaf63dd3ff6f009cd5e3e8f9",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/filler/b.bin",
+   "size": 60000,
+   "sha256": "ddbdd89c7d9bceb652814ab92dedb09573bd8e95ba78b7bad8e03bbae747e257",
+   "deleted": true,
+   "overwritten": true
+  },
+  {
+   "path": "/filler/c.bin",
+   "size": 60000,
+   "sha256": "9629dffe322ccb3127a0ff4f25a2237c2783110e99d532dcb4ccb1638388d031",
+   "deleted": false,
+   "overwritten": false
+  }
+ ]
+}
