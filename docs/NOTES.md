@@ -268,3 +268,13 @@ What it relies on, to confirm on the first real phone:
 * Speed: raw reads 4-6 MB/s at 1-16 MB per read, buffered or unbuffered; the stick (USB 2) is the limit, the
   1 MiB chunk is fine. A full 123 GB copy of this stick would take 6-9 hours.
 * Elevated runs from the tool shell: Start-Process -Verb RunAs (cmd /c ... > log); the UAC prompt has to be approved at the desk.
+
+# Real-hardware test 2: Lenovo K9 (L38043) running a Treble GSI, Android 10 (4 Oct 2026)
+
+* adb listing (find + stat), multi-file `adb pull -a`, `--verify` MD5, contacts / SMS / call-log queries all worked:
+  94 files, 403 MB, 32 s (~18 MB/s). Independent check: SHA-256 computed on the phone for all 94 files equals the
+  copies, and every modified time matches. Android 10 let the shell user query SMS (0 rows on this phone).
+* Finding: ro.product.manufacturer/model are empty and ro.product.system.* name the ROM ("Phh-Treble with GApps")
+  on a GSI; the real name is in ro.vendor.product.* ("Lenovo" / "Lenovo L38043"). device_info now reads all
+  props in one `getprop` and picks the first non-placeholder from standard → vendor → odm → system; the devices
+  list and the window use the same name.

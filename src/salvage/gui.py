@@ -150,7 +150,8 @@ class App:
             try:
                 for s, state, props in phone.Adb(exe).devices():
                     out["items"].append({"source": s, "kind": "phone",
-                                         "name": props.get("model", "Android phone").replace("_", " "),
+                                         "name": (state == "device" and phone.phone_name(phone.Adb(exe, s)))
+                                         or props.get("model", "Android phone").replace("_", " "),
                                          "detail": {"device": "ready", "unauthorized":
                                                     "unlock it and tap Allow on the phone"}.get(state, state),
                                          "ready": state == "device"})

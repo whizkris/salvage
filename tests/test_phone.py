@@ -179,3 +179,16 @@ class TestCli(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCustomRomName(unittest.TestCase):
+    def test_vendor_name_is_used_when_the_rom_hides_it(self):
+        """Found on a real Lenovo K9 running a Treble GSI: the standard fields are empty, the system ones name
+        the ROM, the vendor partition has the real phone."""
+        ph = fakephone.sample_phone()
+        ph.props = {"ro.product.system.manufacturer": "unknown", "ro.product.system.model": "Phh-Treble with GApps",
+                    "ro.vendor.product.manufacturer": "Lenovo", "ro.vendor.product.model": "Lenovo L38043",
+                    "ro.build.version.release": "10"}
+        info = phone.device_info(ph)
+        self.assertEqual((info["manufacturer"], info["model"]), ("Lenovo", "L38043"))
+        self.assertEqual(phone.phone_name(ph), "Lenovo L38043")

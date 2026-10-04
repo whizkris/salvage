@@ -128,13 +128,50 @@ class Adb:
 
 
 # -- what is on the phone ----------------------------------------------------------------------------
+# Where the phone's real name can be. Custom ROMs (e.g. a Treble GSI on a Lenovo K9) leave the standard
+# fields empty or put the ROM's name there, while the vendor partition still holds the real one.
+NAME_PROPS = {
+    "manufacturer": ("ro.product.manufacturer", "ro.product.vendor.manufacturer", "ro.vendor.product.manufacturer",
+                     "ro.product.odm.manufacturer", "ro.product.system.manufacturer"),
+    "model": ("ro.product.model", "ro.product.vendor.model", "ro.vendor.product.model", "ro.product.odm.model",
+              "ro.product.system.model"),
+}
+PLACEHOLDERS = {"", "unknown", "android", "phh-treble with gapps", "phh-treble vanilla"}
+
+
+def all_props(adb):
+    code, out = adb.shell("getprop", 60)
+    props = {}
+    for line in out.splitlines():
+        m = re.match(r"\[([^\]]+)\]: \[(.*)\]$", line.strip())
+        if m:
+            props[m.group(1)] = m.group(2)
+    return props
+
+
+def pick(props, names):
+    for n in names:
+        v = props.get(n, "").strip()
+        if v.lower() not in PLACEHOLDERS and not v.lower().startswith("phh-treble"):
+            return v
+    return ""
+
+
+def phone_name(adb):
+    props = all_props(adb)
+    maker, model = pick(props, NAME_PROPS["manufacturer"]), pick(props, NAME_PROPS["model"])
+    if maker and model.lower().startswith(maker.lower()):
+        model = model[len(maker):].strip()
+    return " ".join(x for x in (maker, model) if x)
+
+
 def device_info(adb):
-    def prop(name):
-        code, out = adb.shell(f"getprop {name}", 30)
-        return out.strip()
-    info = {"manufacturer": prop("ro.product.manufacturer"), "model": prop("ro.product.model"),
-            "android": prop("ro.build.version.release"), "sdk": prop("ro.build.version.sdk"),
-            "patch": prop("ro.build.version.security_patch"), "serial": adb.serial or ""}
+    props = all_props(adb)
+    info = {"manufacturer": pick(props, NAME_PROPS["manufacturer"]), "model": pick(props, NAME_PROPS["model"]),
+            "android": props.get("ro.build.version.release", ""), "sdk": props.get("ro.build.version.sdk", ""),
+            "patch": props.get("ro.build.version.security_patch", ""), "serial": adb.serial or ""}
+    if info["manufacturer"] and info["model"].lower().startswith(info["manufacturer"].lower()):
+        info["model"] = info["model"][len(info["manufacturer"]):].strip()     # "Lenovo" + "Lenovo L38043"
     code, out = adb.shell("df -k /sdcard/ 2>/dev/null | tail -n 1", 30)
     parts = out.split()
     if len(parts) >= 4 and parts[1].isdigit():

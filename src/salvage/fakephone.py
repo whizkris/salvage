@@ -34,6 +34,9 @@ class FakePhone(Adb):
         self.corrupt = set(corrupt)        # copied one byte short (a flaky cable)
         self.flip = set(flip)              # copied with one byte changed, same size (only MD5 can tell)
         self.waits = 0
+        self.props = {"ro.product.manufacturer": "Google", "ro.product.model": "Pixel Sim",
+                      "ro.build.version.release": "15", "ro.build.version.sdk": "35",
+                      "ro.build.version.security_patch": "2026-09-05"}
 
     def devices(self):
         return [(self.serial, "device" if self.online else "offline",
@@ -51,10 +54,10 @@ class FakePhone(Adb):
 
     def shell(self, cmd, timeout=600):
         self._gate()
-        if cmd.startswith("getprop "):
-            return 0, {"ro.product.manufacturer": "Google", "ro.product.model": "Pixel Sim",
-                       "ro.build.version.release": "15", "ro.build.version.sdk": "35",
-                       "ro.build.version.security_patch": "2026-09-05"}.get(cmd.split()[1], "") + "\n"
+        if cmd.split()[0] == "getprop":
+            if len(cmd.split()) > 1:
+                return 0, self.props.get(cmd.split()[1], "") + "\n"
+            return 0, "".join(f"[{k}]: [{v}]\n" for k, v in self.props.items())
         if cmd.startswith("df "):
             used = sum(len(d) for d, _ in self.files.values())
             return 0, f"/dev/fuse 120000000 {used // 1024} 100000000 1% /storage/emulated\n"

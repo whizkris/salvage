@@ -100,7 +100,10 @@ def cmd_devices(a):
                 found = True
                 what = {"device": "ready", "unauthorized": "unlock it and tap Allow on the USB debugging prompt",
                         "offline": "offline: re-plug and unlock"}.get(state, state)
-                print(f"phone   {props.get('model', 'Android phone').replace('_', ' '):<24} {s}  -  {what}")
+                name = props.get("model", "Android phone").replace("_", " ")
+                if state == "device":
+                    name = phone.phone_name(phone.Adb(exe, s)) or name     # custom ROMs: the vendor's name
+                print(f"phone   {name:<24} {s}  -  {what}")
         except (OSError, subprocess.SubprocessError):
             pass
     if not found:
