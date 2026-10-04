@@ -58,9 +58,10 @@ def short_name(e, deleted):
 class FatFS:
     name = "FAT"
 
-    def __init__(self, vol):
+    def __init__(self, vol, boot=None):
+        """boot: the boot sector to use, when the one at the start is wiped and a backup was found."""
         self.vol = vol
-        b = vol.read(0, 512)
+        b = boot if boot is not None else vol.read(0, 512)
         bps, spc, reserved, nfats, root_entries, tot16 = struct.unpack_from("<HBHBHH", b, 11)
         fat16sz, = struct.unpack_from("<H", b, 22)
         tot32, = struct.unpack_from("<I", b, 32)

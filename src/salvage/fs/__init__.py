@@ -77,7 +77,7 @@ class Entry:
     at least `size`; resident: the bytes themselves when the filesystem stores them inline.
     """
     __slots__ = ("path", "size", "is_dir", "deleted", "extents", "resident", "mtime", "notes",
-                 "overwritten", "readable", "ref")
+                 "overwritten", "readable", "ref", "decode")
 
     def __init__(self, path, size, is_dir=False, deleted=False, extents=None, resident=None, mtime=None):
         self.path, self.size, self.is_dir, self.deleted = path, size, is_dir, deleted
@@ -88,6 +88,7 @@ class Entry:
         self.overwritten = False        # deleted, and its space now belongs to another file
         self.readable = True            # False: stored in a form salvage cannot decode (yet)
         self.ref = None                 # reader-internal: where a folder's own entries are
+        self.decode = None              # function(img) -> byte chunks, for data stored transformed
 
     def __repr__(self):
         return f"Entry({self.path!r}, {self.size}, {'deleted' if self.deleted else 'live'})"
@@ -120,13 +121,17 @@ def open_fs(img, partition):
     """A reader for a partition (diskinfo.Partition), or None if salvage cannot read that filesystem."""
     vol = Volume(img, partition.start, partition.end - partition.start)
     fs = partition.fs or ""
+    at = getattr(partition, "boot_at", 0)
+    boot = vol.read(at, 512) if at else None
     if fs.startswith("FAT"):
-        from .fat import FatFS
-        return FatFS(vol)
-    if fs == "exFAT":
-        from .exfat import ExFatFS
-        return ExFatFS(vol)
-    if fs == "NTFS":
-        from .ntfs import NtfsFS
-        return NtfsFS(vol)
-    return None
+        from .fat import FatFS as reader
+    elif fs == "exFAT":
+        from .exfat import ExFatFS as reader
+    elif fs == "NTFS":
+        from .ntfs import NtfsFS as reader
+    else:
+        return None
+    r = reader(vol, boot)
+    if at:
+        r.notes.insert(0, "the boot sector was wiped or damaged; read using the filesystem's backup copy")
+    return r

@@ -148,3 +148,17 @@ What it relies on, to confirm on the first real phone:
   sim:camera-card, sim:vcd, phone on sim:phone, the window over HTTP (child jobs run the exe), and Ctrl+Break
   on a running exe stops cleanly with exit 130 (the one-file bootloader passes it to the child).
 * Unsigned: SmartScreen will warn on downloaded copies.
+
+# Compression and wiped boot sectors (v0.7.0)
+
+* NTFS compression checked 4 Oct 2026 on a real ntfs-3g volume (`-o compression`, folder marked with
+  FILE_ATTRIBUTE_COMPRESSED via `setfattr -n system.ntfs_attrib_be -v 0x00000800`): 8/8 files byte-exact,
+  incl. multi-unit text, incompressible data (stored units), mixed units, all-zero units, a resident file
+  and a deleted compressed file. Unit = 2^(attr offset 34) clusters; a unit with a sparse tail holds LZNT1,
+  a full unit is stored, an all-sparse unit is zeros. Back-reference split: start at 12 length bits and
+  drop one per doubling of (position in the 4 KB chunk - 1) from 0x10.
+* Backup boot sectors are trusted only when their own fields match where they were found: FAT32 BPB
+  backup-sector field (offset 50), exFAT 12 << BytesPerSectorShift, NTFS total sectors x bytes per sector.
+* Lost partition table: probe sector 63, then every 1 MiB (max 2^18 probes = first 256 GiB), sizing each
+  find from its boot sector and skipping past it. A GPT disk with sector 0 wiped is read from LBA 1 (or the
+  backup header at the end).

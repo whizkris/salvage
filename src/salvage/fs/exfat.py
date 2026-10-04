@@ -38,9 +38,10 @@ def set_checksum(entries):
 class ExFatFS:
     name = "exFAT"
 
-    def __init__(self, vol):
+    def __init__(self, vol, boot=None):
+        """boot: the boot sector to use, when the one at the start is wiped and a backup was found."""
         self.vol = vol
-        b = vol.read(0, 512)
+        b = boot if boot is not None else vol.read(0, 512)
         if b[3:11] != b"EXFAT   ":
             raise ValueError("not an exFAT boot sector")
         fat_off, fat_len, heap, count, root = struct.unpack_from("<IIIII", b, 80)

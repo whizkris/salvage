@@ -1,0 +1,61 @@
+{
+ "fs": "ntfs-compressed",
+ "files": [
+  {
+   "path": "/Compressed/deleted-notes.txt",
+   "size": 72000,
+   "sha256": "ff37d90e4ad12c824dee343de9b86d45ac938fa46979f0b9a6b887e8037ad1ea",
+   "deleted": true,
+   "overwritten": false
+  },
+  {
+   "path": "/Compressed/log-small.txt",
+   "size": 5700,
+   "sha256": "09df6debb69c71e42be0f372650ff43cc92a778497d5a6b9ca2841b71ac8bf0b",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/Compressed/mixed.bin",
+   "size": 210000,
+   "sha256": "a92bfd0d2ec024e9a0b9e4f0ae8e92705564e3eb04b1ea7607b35403458a8a98",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/Compressed/random.bin",
+   "size": 200000,
+   "sha256": "cf18e5d10e46986c9644eee41f3b2287ace2dd3a6959126352f231effe86672b",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/Compressed/report.txt",
+   "size": 643375,
+   "sha256": "b4e14d0f3214e9a4aefa9222c42fd2545262b46eea234594c3e7ed6a670a3346",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/Compressed/tiny.txt",
+   "size": 5,
+   "sha256": "36d25d3d80f8431614deece844a6def69fb24b92310156ce7847ba1d9595db57",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/Compressed/zeros-and-text.bin",
+   "size": 155000,
+   "sha256": "a212a4d33c998a2f02751fbbc0fa45961426c3d118ec01254a11e0ea01a48a4a",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/Plain/uncompressed.txt",
+   "size": 29000,
+   "sha256": "89b346ff69cea8a88e4ee4c5ee9c18b60cc3f18c5860ec414b4f658881c24775",
+   "deleted": false,
+   "overwritten": false
+  }
+ ]
+}

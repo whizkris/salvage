@@ -7,7 +7,7 @@
 # Each gets <name>.json: every file written, its SHA-256, and whether it was deleted afterwards.
 set -eu
 apt-get update -qq >/dev/null
-DEBIAN_FRONTEND=noninteractive apt-get install -y -qq dosfstools exfatprogs ntfs-3g fdisk util-linux >/dev/null
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq dosfstools exfatprogs ntfs-3g fdisk util-linux attr >/dev/null
 pip install -q pillow >/dev/null 2>&1
 
 mkdir -p /out /mnt/fs
@@ -46,6 +46,15 @@ mount -t ntfs-3g "$P2" /mnt/fs
 populate /mnt/fs /out/disk-mbr-p2.json ntfs ntfs
 umount /mnt/fs
 losetup -d "$P1" "$P2"
+
+# ---- NTFS with a compressed folder (Windows "compress contents to save disk space") ----
+truncate -s 24M /out/ntfs-compressed.img
+mkntfs -q -F -f -L PACKED -c 4096 /out/ntfs-compressed.img
+mount -t ntfs-3g -o loop,compression /out/ntfs-compressed.img /mnt/fs
+mkdir /mnt/fs/Compressed
+setfattr -n system.ntfs_attrib_be -v 0x00000800 /mnt/fs/Compressed
+python3 /work/populate_compressed.py /mnt/fs /out/ntfs-compressed.json
+umount /mnt/fs
 
 cd /out
 for f in *.img; do gzip -9 -f "$f"; done

@@ -128,8 +128,10 @@ class TestIdentify(Base):
         d = fakedisk.usb_stick()
         d.dead |= set(range(0, 8))
         info = diskinfo.identify(d, log=lambda *a: None)
-        self.assertEqual(info.partitions, [])
         self.assertTrue(any("unreadable" in n for n in info.notes))
+        # the partition table is unreadable, but the partition is found again by its boot sector
+        self.assertEqual(info.scheme, "found")
+        self.assertEqual([(p.start, p.fs, p.label) for p in info.partitions], [(2048 * 512, "FAT32", "HOLIDAY")])
 
 
 class TestImaging(Base):

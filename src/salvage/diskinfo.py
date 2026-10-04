@@ -81,6 +81,7 @@ class Partition:
         self.type_name, self.scheme, self.name = type_name, scheme, name
         self.fs = None
         self.label = ""
+        self.boot_at = 0         # where the usable boot sector is, from the start (0, or a backup copy)
 
     def to_json(self):
         return dict(self.__dict__)
@@ -88,8 +89,91 @@ class Partition:
     @classmethod
     def from_json(cls, d):
         p = cls(d["index"], d["start"], d["end"], d["type_name"], d["scheme"], d.get("name", ""))
-        p.fs, p.label = d.get("fs"), d.get("label", "")
+        p.fs, p.label, p.boot_at = d.get("fs"), d.get("label", ""), d.get("boot_at", 0)
         return p
+
+
+def volume_length(fs, b):
+    """Size in bytes a boot sector claims for its volume, or 0."""
+    bps = struct.unpack_from("<H", b, 11)[0]
+    if fs == "exFAT":
+        return struct.unpack_from("<Q", b, 72)[0] << b[108]
+    if bps not in (512, 1024, 2048, 4096):
+        return 0
+    if fs == "NTFS":
+        return (struct.unpack_from("<Q", b, 40)[0] + 1) * bps      # + the backup boot sector
+    tot16, tot32 = struct.unpack_from("<H", b, 19)[0], struct.unpack_from("<I", b, 32)[0]
+    return (tot16 or tot32) * bps
+
+
+def probe_backup(read_bytes, start, length):
+    """A filesystem's spare boot sector when the first one is gone: (fs, offset from start, sector) or None.
+
+    FAT32 keeps a copy at the sector its BPB names (normally 6), exFAT a whole backup boot region
+    from sector 12, NTFS a copy in the volume's last sector. A candidate only counts if its own
+    fields agree with where it was found."""
+    for rel in (6 * 512, 12 * 512, 12 * 4096, length - 512, length - 4096):
+        if not 0 < rel < length:
+            continue
+        b = read_bytes(start + rel, 512)
+        if not b:
+            continue
+        fs = detect_fs(b + bytes(1536))
+        if fs == "FAT32" and struct.unpack_from("<H", b, 50)[0] * struct.unpack_from("<H", b, 11)[0] == rel:
+            return fs, rel, b
+        if fs == "exFAT" and rel == 12 << b[108]:
+            return fs, rel, b
+        if fs == "NTFS" and volume_length(fs, b) - struct.unpack_from("<H", b, 11)[0] == rel:
+            return fs, rel, b
+    return None
+
+
+def scan_partitions(read_bytes, size, notes, step=1 << 20, max_probes=1 << 18):
+    """No partition table: look for volumes by their boot sectors (sector 63, then every 1 MiB)."""
+    parts, probes = [], 0
+    off = 63 * 512
+    while off < size and probes < max_probes:
+        probes += 1
+        b = read_bytes(off, 512)
+        fs = detect_fs(b + bytes(1536)) if b else None
+        length = volume_length(fs, b) if fs in ("FAT32", "FAT16", "FAT12", "exFAT", "NTFS") else 0
+        if length and off + length <= size + 4096:
+            p = Partition(len(parts) + 1, off, min(off + length, size), "found by its boot sector", "found")
+            p.fs, p.label = fs, fs_label(fs, b + bytes(1536))
+            parts.append(p)
+            off = -(-(off + length) // step) * step
+            continue
+        off = step if off < step else off + step
+    if probes >= max_probes and off < size:
+        notes.append(f"searched the first {off >> 30} GiB for lost partitions; run on a copy of the rest "
+                     f"separately if more are expected")
+    return parts
+
+
+def _rebuild_layout(info, read_bytes, bs):
+    """Sector 0 holds no partition table: try the GPT, a whole-disk backup boot sector, then a search."""
+    gpt = parse_gpt(read_bytes, bs, info.size, [])
+    if gpt:
+        info.scheme = "GPT"
+        info.notes.append("sector 0 (the protective MBR) is wiped or unreadable, but the GPT survived")
+        return gpt
+    found = probe_backup(read_bytes, 0, info.size)
+    if found:
+        info.scheme = "none"
+        p = Partition(1, 0, info.size, "whole disk", "none")
+        p.fs, p.boot_at, boot = found
+        p.label = fs_label(p.fs, boot)
+        info.notes.append("the boot sector at the start is wiped or damaged; salvage uses the filesystem's "
+                          "backup copy")
+        return [p]
+    parts = scan_partitions(read_bytes, info.size, info.notes)
+    if parts:
+        info.scheme = "found"
+        info.notes.append(f"the partition table is gone; found {len(parts)} partition(s) by searching for "
+                          f"their boot sectors")
+    else:
+        info.notes.append("no partition table found (blank, wiped, or damaged at the start)")
+    return parts
 
 
 def parse_mbr(sec0, read_bytes, bs):
@@ -233,36 +317,41 @@ def identify(dev, log=print):
 
     head = read_bytes(0, 4096)
     if head is None:
-        info.notes.append("the first sectors of the disk are unreadable; the partition table will have to "
-                          "be rebuilt from the image later")
+        info.notes.append("the first sectors of the disk are unreadable")
+    fs0 = detect_fs(head) if head else None
+    # a boot-sector signature in sector 0 means no partition table; ext/HFS+/APFS magics sit past
+    # sector 0, so only trust them there if sector 0 is not an MBR
+    if fs0 and (fs0 in SECTOR0_FS or head[510:512] != b"\x55\xaa"):
+        info.scheme = "none"
+        p = Partition(1, 0, info.size, "whole disk", "none")
+        p.fs, p.label = fs0, fs_label(fs0, head)
+        info.partitions = [p]
     else:
-        fs0 = detect_fs(head)
-        # a boot-sector signature in sector 0 means no partition table; ext/HFS+/APFS magics sit past
-        # sector 0, so only trust them there if sector 0 is not an MBR
-        if fs0 and (fs0 in SECTOR0_FS or head[510:512] != b"\x55\xaa"):
-            info.scheme = "none"
-            p = Partition(1, 0, info.size, "whole disk", "none")
-            p.fs, p.label = fs0, fs_label(fs0, head)
-            info.partitions = [p]
+        parts = parse_mbr(head[:512], read_bytes, bs) if head else None
+        if parts == "gpt":
+            info.scheme = "GPT"
+            parts = parse_gpt(read_bytes, bs, info.size, info.notes)
+        elif parts is not None:
+            info.scheme = "MBR"
         else:
-            parts = parse_mbr(head[:512], read_bytes, bs)
-            if parts == "gpt":
-                info.scheme = "GPT"
-                parts = parse_gpt(read_bytes, bs, info.size, info.notes)
-            elif parts is not None:
-                info.scheme = "MBR"
-            info.partitions = parts or []
-            if parts is None:
-                info.notes.append("no partition table found (blank, wiped, or damaged at the start)")
-        for p in info.partitions:
-            if p.scheme == "none":
-                continue
-            ph = read_bytes(p.start, 4096)
-            if ph is None:
-                p.fs = "unreadable"
-                continue
-            p.fs = detect_fs(ph)
+            parts = _rebuild_layout(info, read_bytes, bs)
+        info.partitions = parts or []
+    for p in info.partitions:
+        if p.scheme == "none" or p.fs:
+            continue
+        ph = read_bytes(p.start, 4096)
+        p.fs = detect_fs(ph) if ph else None
+        if p.fs:
             p.label = fs_label(p.fs, ph)
+            continue
+        found = probe_backup(read_bytes, p.start, p.end - p.start)
+        if found:
+            p.fs, p.boot_at, boot = found
+            p.label = fs_label(p.fs, boot)
+            info.notes.append(f"partition {p.index}: its boot sector is wiped or damaged; salvage uses the "
+                              f"filesystem's backup copy")
+        elif ph is None:
+            p.fs = "unreadable"
     info.label = next((p.label for p in info.partitions if p.label), "")
     info.filesystem = ", ".join(sorted({p.fs for p in info.partitions if p.fs})) or None
 
@@ -282,7 +371,8 @@ def describe(info):
              f"Size:       {info.size:,} bytes = {info.sectors:,} sectors of {info.block_size} bytes"]
     if info.serial:
         lines.append(f"Serial:     {info.serial}")
-    lines.append(f"Layout:     {({'none': 'one filesystem on the whole disk'}).get(info.scheme, info.scheme or 'unknown')}")
+    lines.append(f"Layout:     {({'none': 'one filesystem on the whole disk',
+                                     'found': 'partition table lost; partitions found by searching'}).get(info.scheme, info.scheme or 'unknown')}")
     for p in info.partitions:
         what = p.fs or "unknown filesystem"
         lab = f" '{p.label}'" if p.label else ""

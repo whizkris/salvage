@@ -6,11 +6,12 @@ until the record is reused. So salvage walks the whole MFT rather than the folde
 which finds live and deleted files alike, and checks a deleted file's clusters against the
 volume bitmap ($Bitmap) to say whether something else has been written over them since.
 
-Not decoded yet (reported, not extracted): NTFS-compressed and EFS-encrypted files.
+NTFS-compressed files are decompressed (LZNT1, see lznt1.py). Not decoded (reported, not
+extracted): EFS-encrypted files, which need the owner's Windows certificate.
 """
 import struct
 
-from . import Entry, trim_extents
+from . import Entry, lznt1, trim_extents
 
 FILETIME_EPOCH = 116444736000000000
 ATTR_SI, ATTR_LIST, ATTR_FN, ATTR_VOLNAME, ATTR_DATA, ATTR_END = 0x10, 0x20, 0x30, 0x60, 0x80, 0xFFFFFFFF
@@ -63,7 +64,7 @@ def runlist(data):
 
 class Record:
     __slots__ = ("num", "seq", "in_use", "is_dir", "base", "names", "si_mtime", "data_runs", "data_res",
-                 "data_size", "data_flags", "intact", "has_data")
+                 "data_size", "data_flags", "intact", "has_data", "comp_unit")
 
     def __init__(self, num):
         self.num = num
@@ -75,6 +76,7 @@ class Record:
         self.si_mtime = None
         self.intact = True
         self.has_data = False
+        self.comp_unit = 4                # log2 clusters per compression unit (16 = 64 KB at 4 KB)
 
     def best_name(self):
         if not self.names:
@@ -86,9 +88,10 @@ class Record:
 class NtfsFS:
     name = "NTFS"
 
-    def __init__(self, vol):
+    def __init__(self, vol, boot=None):
+        """boot: the boot sector to use, when the one at the start is wiped and a backup was found."""
         self.vol = vol
-        b = vol.read(0, 512)
+        b = boot if boot is not None else vol.read(0, 512)
         if b[3:11] != b"NTFS    ":
             raise ValueError("not an NTFS boot sector")
         bps, spc = struct.unpack_from("<HB", b, 11)
@@ -183,6 +186,7 @@ class NtfsFS:
                 r.has_data = True
                 if start_vcn == 0:
                     r.data_size, = struct.unpack_from("<Q", a, 48)
+                    r.comp_unit = struct.unpack_from("<H", a, 34)[0] or 4
             pos += alen
         return r
 
@@ -199,6 +203,56 @@ class NtfsFS:
             return False
         i = lcn // 8
         return i < len(self.bitmap) and bool(self.bitmap[i] >> (lcn % 8) & 1)
+
+    def _decompressor(self, r, entry):
+        """A function(img) yielding a compressed file's bytes, one compression unit at a time."""
+        cs, per = self.cs, 1 << r.comp_unit
+        unit = per * cs
+        base = self.vol.start
+        size = r.data_size
+
+        def clusters():
+            for _, runs in sorted(r.data_runs, key=lambda x: x[0]):
+                for lcn, count in runs:
+                    for k in range(count):
+                        yield None if lcn is None else lcn + k
+
+        def read(lcns, img):
+            out, run = bytearray(), []
+            for c in lcns + [None]:
+                if c is not None and (not run or c == run[-1] + 1):
+                    run.append(c)
+                    continue
+                if run:
+                    out += img.read(base + run[0] * cs, len(run) * cs)
+                run = [c] if c is not None else []
+            return bytes(out)
+
+        def decode(img):
+            left = size
+            ul = []
+            it = clusters()
+            while left > 0:
+                ul = [c for _, c in zip(range(per), it)]
+                want = min(unit, left)
+                real = [c for c in ul if c is not None]
+                if not ul:
+                    yield bytes(left)                     # cluster list shorter than the file
+                    return
+                if not real:
+                    yield bytes(want)                     # all hole: zeros
+                elif None not in ul:
+                    yield read(real, img)[:want]          # stored as is
+                else:
+                    try:
+                        data = lznt1.decompress(read(real, img), unit)
+                    except lznt1.CorruptData:
+                        data = b""
+                        if "damaged compressed data" not in entry.notes:
+                            entry.notes.append("damaged compressed data: unreadable parts saved as zeros")
+                    yield data.ljust(want, b"\0")[:want]
+                left -= want
+        return decode
 
     # -- the walk ---------------------------------------------------------------------------
     def records(self):
@@ -278,8 +332,8 @@ class NtfsFS:
                 elif r.data_runs:
                     e.extents = self._extents(r.data_runs, r.data_size)
                     if r.data_flags & 0x0001:
-                        e.readable = False
-                        e.notes.append("NTFS-compressed: salvage cannot decompress these yet")
+                        e.decode = self._decompressor(r, e)
+                        e.notes.append("NTFS-compressed; decompressed by salvage")
                     elif r.data_flags & 0x4000:
                         e.readable = False
                         e.notes.append("EFS-encrypted: needs the owner's Windows certificate")

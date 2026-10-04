@@ -69,6 +69,10 @@ class Recovery:
         with open(dest, "wb") as f:
             if entry is not None and entry.resident is not None:
                 f.write(entry.resident[:entry.size])
+            elif entry is not None and entry.decode is not None:
+                for chunk in entry.decode(self.img):
+                    f.write(chunk)
+                lost = sum(self.img.lost(o, l) for o, l in extents if o is not None)
             else:
                 left = size
                 for off, ln in extents:

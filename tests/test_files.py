@@ -27,7 +27,7 @@ TMP = None
 def setUpModule():
     global TMP
     TMP = tempfile.mkdtemp(prefix="salvage-fx-")
-    for name in ("card-fat32", "card-exfat", "disk-mbr"):
+    for name in ("card-fat32", "card-exfat", "disk-mbr", "ntfs-compressed"):
         with gzip.open(os.path.join(FX, name + ".img.gz"), "rb") as src, \
                 open(os.path.join(TMP, name + ".img"), "wb") as dst:
             shutil.copyfileobj(src, dst)
@@ -270,6 +270,103 @@ class TestCliFiles(Base):
         p = os.path.join(out, "files", "P2-DATA", "Documents", "notes.txt")
         self.assertLess(abs(os.path.getmtime(p) - os.path.getmtime(os.path.join(FX, "disk-mbr-p2.json"))),
                         400 * 86400)
+
+
+def wiped_copy(tmp, name, ranges):
+    """A copy of a fixture image with byte ranges zeroed (a failed format, a virus, a bad write)."""
+    with open(os.path.join(TMP, name + ".img"), "rb") as f:
+        data = bytearray(f.read())
+    for lo, hi in ranges:
+        data[lo:hi] = bytes(hi - lo)
+    path = os.path.join(tmp, f"{name}-wiped.img")
+    with open(path, "wb") as f:
+        f.write(data)
+    return path
+
+
+class TestCompressedNtfs(Base):
+    def test_every_compressed_file_comes_back_exact(self):
+        out = os.path.join(self.tmp, "out")
+        quiet(cli.main, ["files", os.path.join(TMP, "ntfs-compressed.img"), "--out", out, "--no-carve"])
+        with open(os.path.join(out, "files.csv"), encoding="utf-8-sig") as f:
+            rows = list(csv.DictReader(f))
+        truth = {t["path"]: t for t in manifest("ntfs-compressed")}
+        self.assertEqual({r["path"] for r in rows}, set(truth))
+        for r in rows:
+            with open(os.path.join(out, r["saved_as"]), "rb") as f:
+                self.assertEqual(sha(f.read()), truth[r["path"]]["sha256"], r["path"])
+        notes = {r["path"]: r["notes"] for r in rows}
+        self.assertIn("decompressed", notes["/Compressed/report.txt"])
+        self.assertEqual(notes["/Plain/uncompressed.txt"], "")
+
+    def test_damaged_compressed_block_is_zeros_not_garbage(self):
+        path = os.path.join(TMP, "ntfs-compressed.img")
+        img = Image(path)
+        fs = open_fs(img, self.info(path).partitions[0])
+        e = next(e for e in fs.entries() if e.path == "/Compressed/report.txt")
+        first = e.extents[0][0]
+        img.close()
+        damaged = wiped_copy(self.tmp, "ntfs-compressed", [(first, first + 4096)])
+        img = Image(damaged)
+        self.addCleanup(img.close)
+        e = next(e for e in open_fs(img, self.info(damaged).partitions[0]).entries()
+                 if e.path == "/Compressed/report.txt")
+        data = b"".join(e.decode(img))
+        self.assertEqual(len(data), e.size)
+        self.assertEqual(data[65536:], content_of_truth("/Compressed/report.txt", self)[65536:],
+                         "only the damaged unit may differ")
+
+
+def content_of_truth(path, test):
+    img = Image(os.path.join(TMP, "ntfs-compressed.img"))
+    try:
+        e = next(e for e in open_fs(img, test.info(img.path).partitions[0]).entries() if e.path == path)
+        return b"".join(e.decode(img))
+    finally:
+        img.close()
+
+
+class TestBackupBootSectors(Base):
+    def recover(self, path, fs_name, truth_names):
+        info = self.info(path)
+        self.assertTrue(info.partitions, info.notes)
+        out = os.path.join(self.tmp, "out-" + os.path.basename(path))
+        img = Image(path)
+        self.addCleanup(img.close)
+        rec = quiet(files.run, img, info, out, do_carve=False)
+        got = {r["path"] for r in rec.rows if r["source"] == "live"}
+        want = {t["path"] for n in truth_names for t in manifest(n) if not t["deleted"]}
+        self.assertEqual(got, want)
+        self.assertTrue(any(p.fs == fs_name for p in info.partitions))
+        self.assertTrue(any("backup" in n or "search" in n or "GPT" in n for n in info.notes), info.notes)
+        return info, rec
+
+    def test_fat32_card_with_wiped_boot_sector(self):
+        info, rec = self.recover(wiped_copy(self.tmp, "card-fat32", [(0, 512)]), "FAT32", ["card-fat32"])
+        self.assertEqual(info.partitions[0].boot_at, 6 * 512)
+        self.assertEqual(info.label, "HOLIDAY")
+
+    def test_exfat_card_with_wiped_boot_region(self):
+        info, rec = self.recover(wiped_copy(self.tmp, "card-exfat", [(0, 12 * 512)]), "exFAT", ["card-exfat"])
+        self.assertEqual(info.partitions[0].boot_at, 12 * 512)
+
+    def test_ntfs_partition_with_wiped_boot_sector(self):
+        start = 86016 * 512
+        info, rec = self.recover(wiped_copy(self.tmp, "disk-mbr", [(start, start + 512)]), "NTFS",
+                                 ["disk-mbr-p1", "disk-mbr-p2"])
+        self.assertGreater(info.partitions[1].boot_at, 0)
+
+    def test_lost_partition_table_is_found_again(self):
+        info, rec = self.recover(wiped_copy(self.tmp, "disk-mbr", [(0, 512)]), "NTFS", ["disk-mbr-p1", "disk-mbr-p2"])
+        self.assertEqual(info.scheme, "found")
+        self.assertEqual([(p.start, p.fs) for p in info.partitions], [(2048 * 512, "FAT32"), (86016 * 512, "NTFS")])
+
+    def test_gpt_disk_with_wiped_sector_zero(self):
+        d = fakedisk.ssd_gpt()
+        d.truth[0:512] = bytes(512)
+        info = diskinfo.identify(d, log=lambda *a: None)
+        self.assertEqual(info.scheme, "GPT")
+        self.assertEqual([p.fs for p in info.partitions], ["FAT32", None, "NTFS", "BitLocker"])
 
 
 class TestNames(unittest.TestCase):

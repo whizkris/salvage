@@ -135,7 +135,11 @@ C2 fall back to re-read and compare. Details and the hard-won gotchas: [docs/NOT
 - **exFAT:** deleted entries keep name, first cluster and length, and files written in one piece say
   so, so they come back exactly.
 - **NTFS:** walks every record in the MFT instead of the folder indexes. That finds deleted files with
-  their full path and cluster list until their record is reused.
+  their full path and cluster list until their record is reused. Windows-compressed files are
+  decompressed (LZNT1), deleted ones too.
+- **Wiped boot sector or partition table** (a failed format, a bad write): salvage uses the
+  filesystem's own backup boot sector (FAT32 sector 6, exFAT sector 12, NTFS's last sector), reads a GPT
+  whose first sector is gone, and finds partitions again by their boot sectors when the table is lost.
 - **Overwritten?** Each deleted file's clusters are checked against the allocation map. If something
   now lives there, the file is saved anyway but flagged.
 - **Carving:** JPEG, PNG, GIF, PDF, ZIP (and docx/xlsx/pptx/odt/apk), MP4/MOV/HEIC/3GP, WAV/AVI/WebP.
@@ -150,7 +154,8 @@ C2 fall back to re-read and compare. Details and the hard-won gotchas: [docs/NOT
 - [x] Whole disks: hard disks, SSDs, USB sticks, memory cards, image files
 - [x] Files out of a disk copy: FAT / exFAT / NTFS, including deleted files
 - [x] Carving: photos, videos and documents found by their contents when the filesystem is gone
-- [ ] NTFS-compressed files, ext4, HFS+/APFS, backup boot sectors when the main one is wiped
+- [x] NTFS-compressed files, backup boot sectors, lost partition tables
+- [ ] ext4, HFS+/APFS, EFS-encrypted NTFS files
 - [x] Phones: copy everything still reachable off an Android phone (simulated so far; first real phone run pending)
 - [x] A simple window on top for people who don't use a terminal (`salvage gui`)
 
