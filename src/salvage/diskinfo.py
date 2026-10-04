@@ -370,6 +370,10 @@ def identify(dev, log=print):
     return info
 
 
+LAYOUT_WORDS = {"none": "one filesystem on the whole disk",
+                "found": "partition table lost; partitions found by searching"}
+
+
 def describe(info):
     lines = [f"Device:     {info.drive_model or 'unknown model'}"
              + (f"  (disk {info.disk_number})" if info.disk_number is not None else ""),
@@ -377,8 +381,8 @@ def describe(info):
              f"Size:       {info.size:,} bytes = {info.sectors:,} sectors of {info.block_size} bytes"]
     if info.serial:
         lines.append(f"Serial:     {info.serial}")
-    lines.append(f"Layout:     {({'none': 'one filesystem on the whole disk',
-                                     'found': 'partition table lost; partitions found by searching'}).get(info.scheme, info.scheme or 'unknown')}")
+    layout = LAYOUT_WORDS.get(info.scheme, info.scheme or "unknown")
+    lines.append(f"Layout:     {layout}")
     for p in info.partitions:
         what = p.fs or "unknown filesystem"
         lab = f" '{p.label}'" if p.label else ""

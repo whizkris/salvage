@@ -1,0 +1,62 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # the oldest version salvage promises, a middle one, and the newest
+        python: ['3.10', '3.12', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Tests (simulated devices and real filesystem images; 7-Zip is on the runner)
+        run: python -m unittest discover -s tests -v
+
+      - name: Photos-in-pieces stress test (must report 0 wrong)
+        if: matrix.python == '3.14'
+        run: python tools/fixtures/frag_stress.py
+
+  exe:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Build salvage.exe
+        shell: pwsh
+        run: ./tools/exe/build-exe.ps1 -Venv "$env:RUNNER_TEMP\salvage-build"
+
+      - name: Smoke test the exe
+        shell: pwsh
+        run: |
+          ./dist/salvage.exe --version
+          ./dist/salvage.exe rescue sim:camera-card "$env:RUNNER_TEMP\card" --simulate-fast
+          ./dist/salvage.exe files "$env:RUNNER_TEMP\card"
+          if (-not (Select-String -Path "$env:RUNNER_TEMP\card\recovered\REPORT.txt" -Pattern "7 deleted files found")) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: salvage-exe
+          path: |
+            dist/salvage.exe
+            dist/salvage.exe.sha256
