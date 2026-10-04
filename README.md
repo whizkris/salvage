@@ -157,6 +157,12 @@ C2 fall back to re-read and compare. Details and the hard-won gotchas: [docs/NOT
 - **Carving:** JPEG, PNG, GIF, PDF, ZIP (and docx/xlsx/pptx/odt/apk), MP4/MOV/HEIC/3GP, WAV/AVI/WebP.
   Only sector-aligned starts count, each type's own structure says where it ends, and space already
   owned by recovered files is skipped.
+- **Photos stored in pieces are put back together.** Every carved JPEG is checked: its restart markers
+  must run in order to the end, and where needed its image data is decoded (nothing is drawn, it just has to
+  be valid). A photo that breaks off is followed to where it continues, a cluster at a time, with each
+  join proved by decoding and, without restart markers, by how well the picture's brightness lines up with
+  the row above. Up to 4 pieces. A photo whose pieces cannot all be found is saved as far as it is its own,
+  and marked; it is never filled in with something else. Progressive JPEGs are not checked.
 - Every file whose bytes fall in unreadable sectors is saved with zeros there and listed in
   `files.csv` with the exact number of bytes lost.
 
@@ -169,7 +175,8 @@ C2 fall back to re-read and compare. Details and the hard-won gotchas: [docs/NOT
 - [x] NTFS-compressed files, backup boot sectors, lost partition tables
 - [x] ext2 / ext3 / ext4
 - [x] HFS+ (Mac OS Extended) and APFS
-- [ ] Encrypted APFS with a password, macOS-compressed files, EFS-encrypted NTFS files, carving files stored in pieces
+- [x] Photos (JPEG) stored in pieces
+- [ ] Encrypted APFS with a password, macOS-compressed files, EFS-encrypted NTFS files, other file types stored in pieces
 - [x] Phones: copy everything still reachable off an Android phone (simulated so far; first real phone run pending)
 - [x] A simple window on top for people who don't use a terminal (`salvage gui`)
 

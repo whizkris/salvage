@@ -216,10 +216,18 @@ def build_files(s):
     if s["carved"]:
         total = sum(v[0] for v in s["carved"].values())
         lines.append(f"  Found by content (carved): {total:,} files")
-        for ext, (n, size, damaged) in sorted(s["carved"].items()):
-            lines.append(f"    {ext:<5} {n:>6,}  {hs(size):>9}" + (f"   {damaged:,} with unreadable parts" if damaged else ""))
-        lines.append("    Carved files have no names or folders. A file that was stored in pieces comes out "
-                     "cut short or mixed with other data; open them to check.")
+        for ext, counts in sorted(s["carved"].items()):
+            n, size, damaged = counts[:3]
+            rebuilt, broken = (counts[3], counts[4]) if len(counts) >= 5 else (0, 0)
+            extra = [f"{damaged:,} with unreadable parts"] if damaged else []
+            if rebuilt:
+                extra.append(f"{rebuilt:,} rebuilt from pieces")
+            if broken:
+                extra.append(f"{broken:,} in pieces that could not all be found (first part saved)")
+            lines.append(f"    {ext:<5} {n:>6,}  {hs(size):>9}" + (f"   {'; '.join(extra)}" if extra else ""))
+        lines.append("    Carved files have no names or folders. Photos (JPEG) are checked and rebuilt when they "
+                     "were stored in pieces; other carved files stored in pieces come out cut short or mixed "
+                     "with other data, so open them to check.")
     if s["damaged"]:
         lines.append(f"  Files with unreadable parts ({s['damaged_total']:,}):")
         for d in s["damaged"][:25]:

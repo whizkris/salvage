@@ -157,12 +157,12 @@ class Recovery:
                 continue                       # its old space may hold something else worth carving
             skip += [(o, o + l) for o, l in row["_extents"] if o is not None]
         self.log("carving: looking for photos, videos and documents in the space left over")
-        found = carve.Carver(self.img, skip, align=512, log=self.log).carve()
-        for off, ln, ext in found:
+        found = carve.Carver(self.img, skip, align=512, log=self.log, cluster_of=self._cluster_of).carve()
+        for off, ln, ext, extents, note in found:
             dest = os.path.join(self.out, "carved", carve.carved_name(off, ext))
             row = {"source": "carved", "partition": "", "path": "", "size": ln, "lost_bytes": 0,
-                   "overwritten": "", "notes": f"found by content at byte {off:,}", "saved_as": "",
-                   "_extents": [(off, ln)]}
+                   "overwritten": "", "notes": f"found by content at byte {off:,}" + (f"; {note}" if note else ""),
+                   "saved_as": "", "_extents": extents}
             p = self.info.partition_at(off) if hasattr(self.info, "partition_at") else None
             row["partition"] = p.index if p else ""
             fs = self.readers.get(p.index) if p else None
@@ -171,13 +171,21 @@ class Recovery:
                 row["notes"] += ("; on ext2/3 a file this long usually has a block-map block inside it, "
                                  "so this copy is probably damaged")
             if not list_only:
-                row["lost_bytes"] = self._write(dest, None, [(off, ln)], ln)
+                row["lost_bytes"] = self._write(dest, None, extents, ln)
                 row["saved_as"] = os.path.relpath(dest, self.out)
             else:
-                row["lost_bytes"] = self.img.lost(off, ln)
+                row["lost_bytes"] = sum(self.img.lost(o, n) for o, n in extents)
             self.rows.append(row)
-            self.carved.append((ext, ln, row["lost_bytes"]))
+            status = "rebuilt" if len(extents) > 1 else "broken" if note.startswith("stored in pieces") else ""
+            self.carved.append((ext, ln, row["lost_bytes"], status))
         self.log(f"carving: {len(found):,} files found")
+
+    def _cluster_of(self, off):
+        """The cluster size of the filesystem holding a byte offset (pieces start on cluster boundaries)."""
+        p = self.info.partition_at(off) if hasattr(self.info, "partition_at") else None
+        fs = self.readers.get(p.index) if p else None
+        size = getattr(fs, "cs", None) or getattr(fs, "bs", None)
+        return size if size and size >= 512 else 4096
 
     # -- results --------------------------------------------------------------------------------
     def write_csv(self):
@@ -192,11 +200,13 @@ class Recovery:
 
     def summary(self):
         by_type = {}
-        for ext, ln, lost in self.carved:
-            t = by_type.setdefault(ext, [0, 0, 0])
+        for ext, ln, lost, status in self.carved:
+            t = by_type.setdefault(ext, [0, 0, 0, 0, 0])
             t[0] += 1
             t[1] += ln
             t[2] += 1 if lost else 0
+            t[3] += status == "rebuilt"
+            t[4] += status == "broken"
         damaged = [{"path": r["path"], "partition": r["partition"], "size": r["size"], "lost": r["lost_bytes"],
                     "source": r["source"]}
                    for r in self.rows if r["lost_bytes"] and r["source"] != "carved"]

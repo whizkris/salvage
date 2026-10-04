@@ -205,3 +205,23 @@ What it relies on, to confirm on the first real phone:
   (the driver reused their blocks; checked like HFS+), so APFS carving is untested here.
 * Encryption is detected from APFS_FS_UNENCRYPTED; the test flips it and re-signs the block so the checksum
   stays valid.
+
+# Photos stored in pieces (v0.11.0)
+
+* jpeg.py: header parser, a baseline Huffman decoder used only as a validity check (DC/AC symbol limits,
+  block overflow, padding, restart order), and a backtracking search over pieces on the cluster grid.
+* Photos with restart markers (most camera photos): a byte scan checks the markers run 0..7 in order to the
+  exact count the header implies, no decoding. A break is refined by decoding from the last piece's start
+  (decoy data with the same marker phase otherwise hides the true break), cut points are cluster
+  boundaries just before it (a marker's FF can be the last byte of a piece), continuations must show the
+  right next marker inside their cluster (it can straddle the cut), and each join decodes one interval.
+* Without restart markers, decoding alone is NOT enough: Huffman data resynchronises, and a stress run
+  produced one WRONG rebuild (1 KB of a decoy photo with the same standard tables stood in for a 512-byte
+  piece and still ended on the right block count). Fix: a brightness-continuity score (luminance DC of each
+  block vs the block above) for the row across the join, compared with the new piece's next row; joins are
+  rejected when far rougher and otherwise tried smoothest first. Zero runs of 512 bytes are breaks (zeros
+  decode as valid codes with standard tables).
+* Stress test (tools/fixtures/frag_stress.py, 108 layouts: 4 test photos, 2-4 pieces, random / zero /
+  decoy-photo gaps, clusters 512 B, 4 KB, 16 KB, 32 KB): 98 exact, 10 reported broken, 0 wrong, 41 s. All 10
+  broken are 512-byte clusters with ~1 KB pieces; every 4/16/32 KB layout was rebuilt exactly.
+* Test photos: tools/fixtures/make_jpegs.py (Pillow, restart_marker_rows / _blocks) -> tests/fixtures/jpeg.

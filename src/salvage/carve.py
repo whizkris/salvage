@@ -227,8 +227,10 @@ SIGNATURES = [(b"\xff\xd8\xff", "jpg", 0), (b"\x89PNG\r\n\x1a\n", "png", 0), (b"
 
 
 class Carver:
-    def __init__(self, img, skip=(), align=512, log=print):
+    def __init__(self, img, skip=(), align=512, log=print, cluster_of=None):
+        """cluster_of(offset) -> the filesystem's cluster size there (pieces of a file start on clusters)."""
         self.img, self.align, self.log = img, align, log
+        self.cluster_of = cluster_of or (lambda off: 4096)
         self.reader = Reader(img)
         merged = []
         for a, b in sorted(skip):
@@ -268,16 +270,31 @@ class Carver:
         return sorted(set(out))
 
     def carve(self, lo=0, hi=None):
-        """[(offset, length, ext)] of every file found, earliest first, never overlapping."""
+        """[(offset, length, ext, extents, note)] of every file found, earliest first, never overlapping.
+
+        extents: where the file's bytes are; more than one piece for a photo rebuilt from pieces."""
+        from . import jpeg
         hits = self.hits(lo, hi)
         starts = [h[0] for h in hits]
         found = []
         claimed_to = -1
+        claimed = []                        # later pieces of rebuilt photos
         for k, (off, kind) in enumerate(hits):
-            if off < claimed_to:
+            if off < claimed_to or any(a <= off < a + n for a, n in claimed):
                 continue                    # inside a file already carved (e.g. a photo in a document)
             r = self.reader
             nxt = next((s for s in starts[k + 1:] if s > off), None)
+            note = ""
+            if kind == "jpg":
+                res = jpeg.analyze(self.img, off, self.cluster_of(off), self._skipped)
+                if res is None:
+                    continue
+                if res.status in ("ok", "repaired", "broken") and res.length > 0:
+                    found.append((off, res.length, "jpg", res.extents, res.note))
+                    claimed_to = res.extents[0][0] + res.extents[0][1]
+                    claimed += res.extents[1:]
+                    continue
+                note = res.note                     # progressive: fall back to the plain end search
             try:
                 if kind == "jpg":
                     ln = end_jpeg(r, off)
@@ -304,7 +321,7 @@ class Carver:
                 ext = zip_ext(r, off, ln)
             elif kind == "riff":
                 ext = {b"WAVE": "wav", b"AVI ": "avi", b"WEBP": "webp"}[r.get(off + 8, 4)]
-            found.append((off, ln, ext))
+            found.append((off, ln, ext, [(off, ln)], note))
             claimed_to = off + ln
         return found
 

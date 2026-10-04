@@ -227,7 +227,7 @@ class TestCarving(Base):
         found = Carver(img).carve()
         want = {t["sha256"]: t["path"] for t in manifest("card-fat32")
                 if t["path"].rsplit(".", 1)[-1].lower() in ("jpg", "png", "pdf", "zip")}
-        got = {sha(img.read(o, l)): ext for o, l, ext in found}
+        got = {sha(img.read(o, l)): ext for o, l, ext, *_ in found}
         self.assertEqual(set(got), set(want), "carving missed files or found false ones")
         self.assertEqual(sorted(got.values()).count("jpg"), 10)
 
