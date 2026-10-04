@@ -162,3 +162,15 @@ What it relies on, to confirm on the first real phone:
 * Lost partition table: probe sector 63, then every 1 MiB (max 2^18 probes = first 256 GiB), sizing each
   find from its boot sector and skipping past it. A GPT disk with sector 0 wiped is read from LBA 1 (or the
   backup header at the end).
+
+# ext2/3/4 (v0.8.0)
+
+* Real fixtures from mkfs.ext4 (4 KB blocks, extents, 64-bit descriptors) and mkfs.ext2 (1 KB blocks, block
+  maps; the 400 KB file uses double-indirect blocks), filled by the Linux driver: all 13 live files byte-exact
+  on each.
+* Finding on the real images: the Linux 6.x kernel in Docker Desktop zeroes a deleted directory entry's name
+  (the previous entry's rec_len swallows it, and the bytes are blank), and ext wipes the inode's block list.
+  So deleted ext files cannot be listed or followed; the slack-space name scan stays for older systems.
+* Carving: on ext4 all 6 deleted photos/PDF/ZIP came back exact. On ext2 one photo (13.8 KB > 12 x 1 KB)
+  carved with its indirect block inside it; such carved files are now flagged "probably damaged" instead of
+  silently wrong. Skipping indirect blocks during carving (as PhotoRec does) is possible future work.

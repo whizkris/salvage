@@ -60,6 +60,7 @@ class Recovery:
         self.taken = set()
         self.partitions = []          # summary per partition
         self.carved = []
+        self.readers = {}             # partition index -> filesystem reader, for carving notes
 
     # -- writing one file ---------------------------------------------------------------------
     def _write(self, dest, entry=None, extents=None, size=None):
@@ -107,6 +108,7 @@ class Recovery:
             self.partitions.append(summary)
             try:
                 fs = open_fs(self.img, p)
+                self.readers[p.index] = fs
                 if fs is not None and not p.label and getattr(fs, "label", ""):
                     p.label = fs.label
                     summary["name"], summary["label"] = part_label(p), p.label
@@ -163,6 +165,11 @@ class Recovery:
                    "_extents": [(off, ln)]}
             p = self.info.partition_at(off) if hasattr(self.info, "partition_at") else None
             row["partition"] = p.index if p else ""
+            fs = self.readers.get(p.index) if p else None
+            if fs is not None and getattr(fs, "kind", "") == "ext2/3" and ln > 12 * fs.bs:
+                # ext2/3 puts a block-map block after a file's first 12 blocks, inside the carved bytes
+                row["notes"] += ("; on ext2/3 a file this long usually has a block-map block inside it, "
+                                 "so this copy is probably damaged")
             if not list_only:
                 row["lost_bytes"] = self._write(dest, None, [(off, ln)], ln)
                 row["saved_as"] = os.path.relpath(dest, self.out)

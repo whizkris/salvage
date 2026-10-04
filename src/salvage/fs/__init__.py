@@ -129,6 +129,8 @@ def open_fs(img, partition):
         from .exfat import ExFatFS as reader
     elif fs == "NTFS":
         from .ntfs import NtfsFS as reader
+    elif fs.startswith("ext"):
+        from .ext import ExtFS as reader
     else:
         return None
     r = reader(vol, boot)

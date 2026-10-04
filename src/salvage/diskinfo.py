@@ -69,6 +69,8 @@ def fs_label(fs, head):
         lab = head[71:82]
     elif fs and fs.startswith("FAT"):
         lab = head[43:54]
+    elif fs and fs.startswith("ext") and len(head) >= 1160:
+        return head[1144:1160].split(b"\0")[0].decode("utf-8", "replace")      # superblock volume name
     else:
         return ""
     lab = lab.decode("ascii", "replace").strip("\0 ")

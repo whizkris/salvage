@@ -7,7 +7,7 @@
 # Each gets <name>.json: every file written, its SHA-256, and whether it was deleted afterwards.
 set -eu
 apt-get update -qq >/dev/null
-DEBIAN_FRONTEND=noninteractive apt-get install -y -qq dosfstools exfatprogs ntfs-3g fdisk util-linux attr >/dev/null
+DEBIAN_FRONTEND=noninteractive apt-get install -y -qq dosfstools exfatprogs ntfs-3g fdisk util-linux attr e2fsprogs >/dev/null
 pip install -q pillow >/dev/null 2>&1
 
 mkdir -p /out /mnt/fs
@@ -54,6 +54,18 @@ mount -t ntfs-3g -o loop,compression /out/ntfs-compressed.img /mnt/fs
 mkdir /mnt/fs/Compressed
 setfattr -n system.ntfs_attrib_be -v 0x00000800 /mnt/fs/Compressed
 python3 /work/populate_compressed.py /mnt/fs /out/ntfs-compressed.json
+umount /mnt/fs
+
+# ---- ext4 (a Raspberry Pi / Linux data card) and ext2 (old-style block maps) -------------
+truncate -s 32M /out/card-ext4.img
+mkfs.ext4 -q -F -L PI-DATA -b 4096 /out/card-ext4.img
+mount -o loop /out/card-ext4.img /mnt/fs
+populate /mnt/fs /out/card-ext4.json ext4 ext4
+umount /mnt/fs
+truncate -s 16M /out/old-ext2.img
+mkfs.ext2 -q -F -L OLDDISK -b 1024 /out/old-ext2.img
+mount -o loop /out/old-ext2.img /mnt/fs
+populate /mnt/fs /out/old-ext2.json ext2 ext2
 umount /mnt/fs
 
 cd /out

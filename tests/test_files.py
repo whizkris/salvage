@@ -27,7 +27,7 @@ TMP = None
 def setUpModule():
     global TMP
     TMP = tempfile.mkdtemp(prefix="salvage-fx-")
-    for name in ("card-fat32", "card-exfat", "disk-mbr", "ntfs-compressed"):
+    for name in ("card-fat32", "card-exfat", "disk-mbr", "ntfs-compressed", "card-ext4", "old-ext2"):
         with gzip.open(os.path.join(FX, name + ".img.gz"), "rb") as src, \
                 open(os.path.join(TMP, name + ".img"), "wb") as dst:
             shutil.copyfileobj(src, dst)
@@ -367,6 +367,56 @@ class TestBackupBootSectors(Base):
         info = diskinfo.identify(d, log=lambda *a: None)
         self.assertEqual(info.scheme, "GPT")
         self.assertEqual([p.fs for p in info.partitions], ["FAT32", None, "NTFS", "BitLocker"])
+
+
+class TestExt(Base):
+    """Linux filesystems: live files exact; deleted contents only by carving (ext wipes the block list)."""
+
+    def live_exact(self, name, fs_name, label):
+        path = os.path.join(TMP, name + ".img")
+        info = self.info(path)
+        p = info.partitions[0]
+        self.assertEqual((p.fs, p.label), (fs_name, label))
+        img = Image(path)
+        self.addCleanup(img.close)
+        entries = [e for e in open_fs(img, p).entries() if not e.is_dir]
+        truth = manifest(name)
+        live = {e.path: e for e in entries if not e.deleted}
+        self.assertEqual(set(live), {t["path"] for t in truth if not t["deleted"]})
+        for t in truth:
+            if not t["deleted"]:
+                self.assertEqual(sha(content(img, live[t["path"]])), t["sha256"], t["path"])
+        return img, info
+
+    def test_ext4_live_files_exact(self):
+        self.live_exact("card-ext4", "ext4", "PI-DATA")
+
+    def test_ext2_block_maps_including_double_indirect(self):
+        img, info = self.live_exact("old-ext2", "ext2/3", "OLDDISK")
+        clip = next(e for e in open_fs(img, info.partitions[0]).entries() if e.path == "/Video/clip.bin")
+        self.assertGreater(clip.size, (12 + 256) * 1024, "this file needs a double-indirect block")
+
+    def test_ext4_deleted_photos_come_back_by_carving(self):
+        path = os.path.join(TMP, "card-ext4.img")
+        img = Image(path)
+        self.addCleanup(img.close)
+        rec = quiet(files.run, img, self.info(path), os.path.join(self.tmp, "o"), list_only=True)
+        carved = {sha(img.read(*r["_extents"][0])) for r in rec.rows if r["source"] == "carved"}
+        want = {t["sha256"] for t in manifest("card-ext4") if t["deleted"]
+                and t["path"].rsplit(".", 1)[-1].lower() in ("jpg", "png", "pdf", "zip")}
+        self.assertEqual(carved & want, want)
+
+    def test_ext2_long_carved_files_are_flagged(self):
+        path = os.path.join(TMP, "old-ext2.img")
+        img = Image(path)
+        self.addCleanup(img.close)
+        rec = quiet(files.run, img, self.info(path), os.path.join(self.tmp, "o"), list_only=True)
+        truth = {t["sha256"] for t in manifest("old-ext2")}
+        for r in rec.rows:
+            if r["source"] != "carved":
+                continue
+            if sha(img.read(*r["_extents"][0])) not in truth:
+                self.assertIn("probably damaged", r["notes"], "a wrong carved file must carry a warning")
 
 
 class TestNames(unittest.TestCase):
