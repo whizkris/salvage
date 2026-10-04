@@ -17,10 +17,19 @@ from PIL import Image
 root, manifest, seed, fstype = sys.argv[1:5]
 rng = random.Random(seed)
 files = {}
+OPS = os.environ.get("RECORD_OPS")      # replay log for filesystems this kernel cannot write (HFS+)
+blob_n = [0]
+
+
+def record(*parts):
+    if OPS:
+        with open(OPS, "a", encoding="utf-8") as f:
+            f.write("\t".join(parts) + "\n")
 
 
 def sync():
     os.sync()
+    record("sync")
 
 
 def put(rel, data):
@@ -28,12 +37,20 @@ def put(rel, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as f:
         f.write(data)
+    if OPS:
+        blob_n[0] += 1
+        blob = os.path.join(os.path.dirname(OPS), "blobs", str(blob_n[0]))
+        os.makedirs(os.path.dirname(blob), exist_ok=True)
+        with open(blob, "wb") as f:
+            f.write(data)
+        record("put", rel, str(blob_n[0]))
     files[rel] = {"path": "/" + rel, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
                   "deleted": False, "overwritten": False}
 
 
 def delete(rel):
     os.remove(os.path.join(root, rel))
+    record("rm", rel)
     files[rel]["deleted"] = True
 
 
@@ -109,6 +126,7 @@ for rel in ("DCIM/100CAMERA/IMG_0003.JPG", "DCIM/100CAMERA/IMG_0007.JPG", "Docum
             "Documents/archive.zip", "Trip/day1.jpg", "Trip/day2.jpg"):
     delete(rel)
 os.rmdir(os.path.join(root, "Trip"))
+record("rmdir", "Trip")
 sync()
 
 with open(manifest, "w") as f:

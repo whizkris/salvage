@@ -174,3 +174,18 @@ What it relies on, to confirm on the first real phone:
 * Carving: on ext4 all 6 deleted photos/PDF/ZIP came back exact. On ext2 one photo (13.8 KB > 12 x 1 KB)
   carved with its indirect block inside it; such carved files are now flagged "probably damaged" instead of
   silently wrong. Skipping indirect blocks during carving (as PhotoRec does) is possible future work.
+
+# HFS+ (v0.9.0)
+
+* Fixture: Docker Desktop's kernel has no hfsplus driver and Debian dropped hfsprogs. So an ubuntu:24.04
+  container runs mkfs.hfsplus, records populate.py/fragment.py's operations (RECORD_OPS), and boots
+  Ubuntu's own kernel in QEMU (TCG) with busybox + nls_utf8 + hfsplus in an initramfs; the guest replays
+  the operations through the real hfsplus driver and unmounts cleanly (tools/fixtures/make_hfs.sh).
+  The guest prints its diagnostics; the first attempt failed with "hfsplus: unable to load nls for utf8".
+* Result: 15/15 live files byte-exact; the two interleaved files have 15 and 14 extents (more than the 8
+  in a catalog record), so the extents-overflow B-tree is exercised; 7-Zip 26.03 lists the same files
+  (it keeps Mac's decomposed Unicode, salvage composes it).
+* The fixture's deleted files cannot be carved: the hfsplus driver reused their freed blocks for the
+  fragmented files written afterwards (checked: none of their bytes remain anywhere in the image, while
+  the same check finds the live files). Carving itself is proven on the other filesystems.
+* Not done: APFS, macOS decmpfs compression (reported, not decoded), HFS wrapper (classic HFS).

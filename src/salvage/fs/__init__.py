@@ -131,6 +131,8 @@ def open_fs(img, partition):
         from .ntfs import NtfsFS as reader
     elif fs.startswith("ext"):
         from .ext import ExtFS as reader
+    elif fs == "HFS+":
+        from .hfsplus import HfsPlusFS as reader
     else:
         return None
     r = reader(vol, boot)

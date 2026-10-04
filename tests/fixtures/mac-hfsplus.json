@@ -1,0 +1,160 @@
+{
+ "fs": "hfsplus",
+ "seed": "hfsplus",
+ "files": [
+  {
+   "path": "/DCIM/100CAMERA/IMG_0001.JPG",
+   "size": 7521,
+   "sha256": "83084edeb3a616f0f23c63854ddfa1e9337c7a66f59d6793e6d6b92d5ead5299",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/DCIM/100CAMERA/IMG_0002.JPG",
+   "size": 7999,
+   "sha256": "58cc16c07bbaac6ff8d52676111a57235b978834c14b9191bda55daa4bb0cdda",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/DCIM/100CAMERA/IMG_0003.JPG",
+   "size": 9326,
+   "sha256": "e20d651702e6ff2cc7430d449e4856988d72bd34259bf6c49fe33659ff0169ae",
+   "deleted": true,
+   "overwritten": false
+  },
+  {
+   "path": "/DCIM/100CAMERA/IMG_0004.JPG",
+   "size": 9790,
+   "sha256": "5f0b2fe6cdcb376f1a6eaed6c20710145899044dd2596e6bf7d6379b22aee99c",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/DCIM/100CAMERA/IMG_0005.JPG",
+   "size": 11596,
+   "sha256": "136adcd5008ea26bb367c814bfe1ca22c40c9f65a032985e8d29065b94d44339",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/DCIM/100CAMERA/IMG_0006.JPG",
+   "size": 12239,
+   "sha256": "3f01c232b7d448422c30c28007d8c1017f8a6f9362a1d790158442fd56ea8650",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/DCIM/100CAMERA/IMG_0007.JPG",
+   "size": 13810,
+   "sha256": "7c43496205e388ec35224d4e5e567dc3c28b5ae8384b20e4fd9aad3b88c00548",
+   "deleted": true,
+   "overwritten": false
+  },
+  {
+   "path": "/DCIM/100CAMERA/IMG_0008.JPG",
+   "size": 14417,
+   "sha256": "4c920a6e1c4d608c36f0c587b8eb19a0f0fcffce4ca616c8de6e92923c84cbf9",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/DCIM/100CAMERA/PANORAMA.PNG",
+   "size": 14508,
+   "sha256": "076f05539c3abeab17ffb3f6facdc6a9ee04bd9e182ddeaaba6da6caf297497d",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/Documents/A rather long file name, with spaces and caf\u00e9.txt",
+   "size": 5000,
+   "sha256": "f823c1b2a043eb857e36a1f88bf114c9414762907df73c96aba5a8a2bc998951",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/Documents/archive.zip",
+   "size": 7102,
+   "sha256": "f1c72b85ff4035cb38a035d864772128014cb450525ce49facd43095622af430",
+   "deleted": true,
+   "overwritten": false
+  },
+  {
+   "path": "/Documents/notes.txt",
+   "size": 1240,
+   "sha256": "18efb23a0a3ed48484a67cc9623900dd22c375475527653ccc0099f629683be7",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/Documents/report.pdf",
+   "size": 591,
+   "sha256": "d79fb5bc07b1fc054446e0b655303391954cc8c7b0c30feeba1045f229d62877",
+   "deleted": true,
+   "overwritten": false
+  },
+  {
+   "path": "/Documents/tiny.txt",
+   "size": 44,
+   "sha256": "ec86d3579708a2f81f0291cdd0a71d34d5930d0f8dc5807d5444d93033a8d132",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/Pieces/interleaved-a.bin",
+   "size": 126000,
+   "sha256": "1d513f044c30e223b7d94124884a16011897d98b23a0d86f79796c565b938ba6",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/Pieces/interleaved-b.bin",
+   "size": 126000,
+   "sha256": "ee2ff303d1bf823022aa57f283427b5db45a6ff78e6752633eaf7223d2a2ca9a",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/Trip/day1.jpg",
+   "size": 5207,
+   "sha256": "864369e52d2043b146dffb9e22839d2de4f74e94f9740d871a39d3a8b58c8b88",
+   "deleted": true,
+   "overwritten": false
+  },
+  {
+   "path": "/Trip/day2.jpg",
+   "size": 5167,
+   "sha256": "39b28ba9f93f7cf364807ebcb4e4421d892cb8dd4e3392f10f56499fac046161",
+   "deleted": true,
+   "overwritten": false
+  },
+  {
+   "path": "/Video/clip.bin",
+   "size": 400000,
+   "sha256": "fa1f378831d209b3a9e0053a01d429ccb0a7c8d9286b79a14fe0601570b4efff",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/filler/a.bin",
+   "size": 60000,
+   "sha256": "dfb9c73b4c25357919a29c0827e38c50e69f5d737043bb84fc1c71ca4b1292ce",
+   "deleted": false,
+   "overwritten": false
+  },
+  {
+   "path": "/filler/b.bin",
+   "size": 60000,
+   "sha256": "71359f8bb75c5fd694b6fed5077fdfbd5d49887f5e8081826107fce0be63eb11",
+   "deleted": true,
+   "overwritten": true
+  },
+  {
+   "path": "/filler/c.bin",
+   "size": 60000,
+   "sha256": "556d85b28457d8e4b6a7ee271f322e353776793a563a204ddf6837f2e996aba4",
+   "deleted": false,
+   "overwritten": false
+  }
+ ]
+}

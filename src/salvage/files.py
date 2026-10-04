@@ -109,9 +109,6 @@ class Recovery:
             try:
                 fs = open_fs(self.img, p)
                 self.readers[p.index] = fs
-                if fs is not None and not p.label and getattr(fs, "label", ""):
-                    p.label = fs.label
-                    summary["name"], summary["label"] = part_label(p), p.label
             except ValueError as e:
                 summary["status"] = f"could not read the {p.fs} filesystem: {e}"
                 continue
@@ -124,6 +121,9 @@ class Recovery:
             self.log(f"partition {p.index} ({p.fs}): reading the file list")
             entries = fs.entries()
             summary["notes"] = list(fs.notes)
+            if not p.label and getattr(fs, "label", ""):          # some volumes name themselves only in their catalog
+                p.label = fs.label
+                summary["name"], summary["label"] = part_label(p), p.label
             for e in entries:
                 if e.is_dir or (e.deleted and not deleted) or (not e.deleted and not live):
                     continue

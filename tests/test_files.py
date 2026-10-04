@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 import unittest
 from contextlib import redirect_stdout
 
@@ -27,7 +28,8 @@ TMP = None
 def setUpModule():
     global TMP
     TMP = tempfile.mkdtemp(prefix="salvage-fx-")
-    for name in ("card-fat32", "card-exfat", "disk-mbr", "ntfs-compressed", "card-ext4", "old-ext2"):
+    for name in ("card-fat32", "card-exfat", "disk-mbr", "ntfs-compressed", "card-ext4", "old-ext2",
+                 "mac-hfsplus"):
         with gzip.open(os.path.join(FX, name + ".img.gz"), "rb") as src, \
                 open(os.path.join(TMP, name + ".img"), "wb") as dst:
             shutil.copyfileobj(src, dst)
@@ -417,6 +419,54 @@ class TestExt(Base):
                 continue
             if sha(img.read(*r["_extents"][0])) not in truth:
                 self.assertIn("probably damaged", r["notes"], "a wrong carved file must carry a warning")
+
+
+class TestHfsPlus(Base):
+    """A Mac drive written by Linux's hfsplus driver (booted in QEMU, see tools/fixtures/make_hfs.sh)."""
+
+    def setUp(self):
+        super().setUp()
+        self.path = os.path.join(TMP, "mac-hfsplus.img")
+        self.img = Image(self.path)
+        self.addCleanup(self.img.close)
+        self.part = self.info(self.path).partitions[0]
+        self.fs = open_fs(self.img, self.part)
+        self.entries = [e for e in self.fs.entries() if not e.is_dir]
+
+    def test_every_file_exact_with_mac_names(self):
+        truth = {t["path"]: t for t in manifest("mac-hfsplus") if not t["deleted"]}
+        got = {e.path: e for e in self.entries}
+        self.assertEqual(set(got), set(truth))            # incl. the decomposed 'café' turned back into one letter
+        for p, t in truth.items():
+            self.assertEqual(sha(content(self.img, got[p])), t["sha256"], p)
+        self.assertEqual((self.part.fs, self.fs.label), ("HFS+", "Mac Drive"))
+
+    def test_files_in_more_than_eight_pieces_use_the_overflow_tree(self):
+        for e in self.entries:
+            if e.path.startswith("/Pieces/"):
+                self.assertGreater(len(e.extents), 8, e.path)
+
+    @unittest.skipUnless(os.path.exists(SEVEN_ZIP), "7-Zip not installed")
+    def test_agrees_with_7zip(self):
+        out = subprocess.run([SEVEN_ZIP, "l", "-slt", self.path], capture_output=True, text=True,
+                             encoding="utf-8").stdout
+        listed, cur = set(), {}
+        for line in out.splitlines() + [""]:
+            if not line.strip():
+                if cur.get("Folder") == "-" and "Path" in cur:
+                    p = cur["Path"].replace("\\", "/").split("/", 1)[1]
+                    if not p.startswith("[HFS+ Private Data]"):
+                        listed.add("/" + unicodedata.normalize("NFC", p))   # 7-Zip keeps Mac's decomposed form
+                cur = {}
+            elif " = " in line:
+                k, v = line.split(" = ", 1)
+                cur[k] = v
+        self.assertEqual({e.path for e in self.entries}, listed)
+
+    def test_window_folder_named_after_the_mac_volume(self):
+        out = os.path.join(self.tmp, "o")
+        quiet(cli.main, ["files", self.path, "--out", out, "--no-carve"])
+        self.assertTrue(os.path.isdir(os.path.join(out, "files", "Mac Drive", "Pieces")))
 
 
 class TestNames(unittest.TestCase):
