@@ -133,3 +133,18 @@ What it relies on, to confirm on the first real phone:
   environment, so it is started with `-c` and inserts the source folder into sys.path itself.
 * Checked 4 Oct 2026 in headless Edge (DevTools protocol click-through): light and dark, 1100 px and
   500 px wide, pick → destination → rescue → automatic file extraction → report.
+
+# salvage.exe (PyInstaller)
+
+* `tools/exe/build-exe.ps1`: one-file, console build (the console shows the window's address and closes
+  salvage when closed), icon drawn by `make_icon.py` from the same lifebuoy as the page, Windows version
+  resource from `__version__`, gui.html and data/*.gz bundled, SHA-256 written beside it. Build venv
+  defaults to %LOCALAPPDATA%\salvage-build\venv (PyInstaller 6.22.3, Pillow 12.3, Python 3.14.7).
+* Double-click (no arguments) opens the window; any arguments behave as the command line.
+* When frozen, jobs and "Restart as administrator" relaunch salvage.exe itself (`gui.self_command`).
+* PyInstaller only bundles modules it can see imported: a dynamic `__import__("salvage.gui")` was missed
+  even with --collect-submodules; it is now a plain import in `cmd_gui`.
+* Verified 4 Oct 2026 from a folder with spaces: --version (0.7 s cold start), devices, rescue/files on
+  sim:camera-card, sim:vcd, phone on sim:phone, the window over HTTP (child jobs run the exe), and Ctrl+Break
+  on a running exe stops cleanly with exit 130 (the one-file bootloader passes it to the child).
+* Unsigned: SmartScreen will warn on downloaded copies.

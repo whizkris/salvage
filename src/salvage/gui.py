@@ -46,6 +46,14 @@ SIMS = [("sim:camera-card", "Camera card with deleted photos (simulated)", "card
         ("sim:audio-cd", "Audio CD (simulated)", "disc"), ("sim:phone", "Android phone (simulated)", "phone")]
 
 
+FROZEN = getattr(sys, "frozen", False)
+
+
+def self_command(*args):
+    """How to run salvage again: salvage.exe itself when frozen, else this Python with -m salvage."""
+    return [sys.executable, *args] if FROZEN else [sys.executable, "-u", "-m", "salvage", *args]
+
+
 def is_admin():
     try:
         return bool(ctypes.windll.shell32.IsUserAnAdmin())
@@ -66,7 +74,7 @@ class Job:
         flags = 0
         if os.name == "nt":
             flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
-        self.proc = subprocess.Popen([sys.executable, "-u", "-m", "salvage", *args], stdout=subprocess.PIPE,
+        self.proc = subprocess.Popen(self_command(*args), stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env,
                                      creationflags=flags, encoding="utf-8", errors="replace")
         threading.Thread(target=self._read, daemon=True).start()
@@ -370,7 +378,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 def elevate():
     """Start an administrator copy of the window (Windows asks first) and close this one."""
     # an elevated process does not inherit this one's environment, so it finds the code by itself
-    params = (f'-c "import sys; sys.path.insert(0, r\'{SRC}\'); from salvage.cli import main; '
+    params = "gui" if FROZEN else (f'-c "import sys; sys.path.insert(0, r\'{SRC}\'); from salvage.cli import main; '
               f'sys.exit(main([\'gui\']))"')
     rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, params, os.getcwd(), 1)
     if rc <= 32:

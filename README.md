@@ -29,6 +29,19 @@ Pure Python standard library. Nothing to install, no drivers.
 | BitLocker / encrypted partitions | copied as they are | you need the recovery key to open them from the copy |
 | Android phones | copies everything still reachable over USB, most precious first: recently deleted photos still in the phone's bin, the camera, screenshots, WhatsApp/Telegram/Signal media, documents, recordings, then the rest; contacts and call log (and texts where Android allows) | phones encrypt their storage: anything deleted and emptied from the bin cannot be undeleted by any software, and chats live in app-private storage (use the app's own backup) |
 
+## Get it
+
+**Windows, no Python needed:** download `salvage.exe` (about 13 MB) and double-click it. The window
+opens in your browser. The exe is not code-signed yet, so Windows SmartScreen may say "Windows protected
+your PC": choose *More info*, then *Run anyway*. Each release lists the file's SHA-256 so you can check
+the download (`Get-FileHash salvage.exe`).
+
+**With Python 3.10+:** `pip install .` in this folder, or run it in place with `python -m salvage`
+from `src`.
+
+**Build the exe yourself:** `powershell -File tools\exe\build-exe.ps1` makes its own build environment
+with PyInstaller and Pillow, then writes `dist\salvage.exe` and its `.sha256`.
+
 ## Use
 
 **The easy way:** `salvage gui` opens a window in your browser. Choose the device, choose where the

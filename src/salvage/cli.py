@@ -332,6 +332,11 @@ def cmd_phone(a):
     return code
 
 
+def cmd_gui(a):
+    from . import gui            # a plain import, so the .exe build sees and bundles it
+    return gui.serve(a.port, not a.no_browser)
+
+
 def cmd_status(a):
     ws = Workspace(a.folder)
     print(describe(ws.info))
@@ -398,12 +403,16 @@ def main(argv=None):
     p = sub.add_parser("gui", help="open salvage's window (in your browser, on this computer only)")
     p.add_argument("--port", type=int, default=0, help=argparse.SUPPRESS)
     p.add_argument("--no-browser", action="store_true", help=argparse.SUPPRESS)
-    p.set_defaults(fn=lambda a: __import__("salvage.gui", fromlist=["serve"]).serve(a.port, not a.no_browser))
+    p.set_defaults(fn=cmd_gui)
 
     p = sub.add_parser("status", help="show how far a work folder has got")
     p.add_argument("folder")
     p.set_defaults(fn=cmd_status)
 
+    if argv is None:
+        argv = sys.argv[1:]
+    if not argv and getattr(sys, "frozen", False):
+        argv = ["gui"]                       # salvage.exe double-clicked: open the window
     a = ap.parse_args(argv)
     if hasattr(signal, "SIGBREAK"):
         # the window stops a job with Ctrl+Break: make it a clean stop that saves, like Ctrl+C
