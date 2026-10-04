@@ -24,7 +24,7 @@ Pure Python standard library. Nothing to install, no drivers.
 |---|---|---|
 | CD / DVD: Video CD, data, audio, DVD-Video | reads every sector it can, checks raw sectors with the drive's own per-byte error flags (C2), rebuilds `.mpg` / files / `.wav` / `.iso` | holes in the disc's reflective layer are permanent; copy-protected DVDs are not decrypted |
 | Hard disk, USB stick, memory card | copies the whole disk sector for sector into `disk.img`, skipping past bad patches and coming back for them, then names every unreadable area and the partition it is in | a disk that clicks or grinds needs a clean-room lab, not software |
-| Files on those disks: FAT, exFAT, NTFS, ext2/3/4, Mac HFS+ | every file the filesystem still lists, every **deleted** file whose entry survived (with its name and folder), then **carving** finds photos, videos and documents by content in the space left over | a deleted file whose space was reused is gone (salvage says which ones); carved files have no names, and a file stored in pieces carves badly |
+| Files on those disks: FAT, exFAT, NTFS, ext2/3/4, Mac HFS+ and APFS | every file the filesystem still lists, every **deleted** file whose entry survived (with its name and folder), then **carving** finds photos, videos and documents by content in the space left over | a deleted file whose space was reused is gone (salvage says which ones); carved files have no names, and a file stored in pieces carves badly |
 | SSD | the same copy: damaged and failing areas are saved | on SSDs with TRIM, files deleted a while ago are erased by the drive itself and cannot come back. salvage says so instead of pretending |
 | BitLocker / encrypted partitions | copied as they are | you need the recovery key to open them from the copy |
 | Android phones | copies everything still reachable over USB, most precious first: recently deleted photos still in the phone's bin, the camera, screenshots, WhatsApp/Telegram/Signal media, documents, recordings, then the rest; contacts and call log (and texts where Android allows) | phones encrypt their storage: anything deleted and emptied from the bin cannot be undeleted by any software, and chats live in app-private storage (use the app's own backup) |
@@ -147,8 +147,11 @@ C2 fall back to re-read and compare. Details and the hard-won gotchas: [docs/NOT
   damaged.
 - **Mac drives (HFS+ / Mac OS Extended):** every file through the catalog, including files in more
   than 8 pieces (the extents-overflow tree), with Mac names turned into the form Windows expects. Deleted
-  Mac files leave the catalog, so they come back only by carving. Newer Macs use APFS, which salvage cannot
-  read yet: carving covers those drives.
+  Mac files leave the catalog, so they come back only by carving.
+- **APFS** (every Mac since 2017, Mac-formatted SSDs): finds the newest checkpoint, follows the object
+  maps to each volume's file tree, and checks every metadata block's checksum, so damage is reported, not
+  trusted. A wiped first block is survived by using a checkpoint copy. Encrypted volumes (FileVault or
+  an encrypted drive) need their password: salvage says so. Deleted files come back only by carving.
 - **Overwritten?** Each deleted file's clusters are checked against the allocation map. If something
   now lives there, the file is saved anyway but flagged.
 - **Carving:** JPEG, PNG, GIF, PDF, ZIP (and docx/xlsx/pptx/odt/apk), MP4/MOV/HEIC/3GP, WAV/AVI/WebP.
@@ -165,8 +168,8 @@ C2 fall back to re-read and compare. Details and the hard-won gotchas: [docs/NOT
 - [x] Carving: photos, videos and documents found by their contents when the filesystem is gone
 - [x] NTFS-compressed files, backup boot sectors, lost partition tables
 - [x] ext2 / ext3 / ext4
-- [x] HFS+ (Mac OS Extended)
-- [ ] APFS, EFS-encrypted NTFS files, macOS-compressed files, carving files stored in pieces
+- [x] HFS+ (Mac OS Extended) and APFS
+- [ ] Encrypted APFS with a password, macOS-compressed files, EFS-encrypted NTFS files, carving files stored in pieces
 - [x] Phones: copy everything still reachable off an Android phone (simulated so far; first real phone run pending)
 - [x] A simple window on top for people who don't use a terminal (`salvage gui`)
 

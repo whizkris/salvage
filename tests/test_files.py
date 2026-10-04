@@ -7,6 +7,7 @@ import io
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -29,7 +30,7 @@ def setUpModule():
     global TMP
     TMP = tempfile.mkdtemp(prefix="salvage-fx-")
     for name in ("card-fat32", "card-exfat", "disk-mbr", "ntfs-compressed", "card-ext4", "old-ext2",
-                 "mac-hfsplus"):
+                 "mac-hfsplus", "mac-apfs"):
         with gzip.open(os.path.join(FX, name + ".img.gz"), "rb") as src, \
                 open(os.path.join(TMP, name + ".img"), "wb") as dst:
             shutil.copyfileobj(src, dst)
@@ -467,6 +468,86 @@ class TestHfsPlus(Base):
         out = os.path.join(self.tmp, "o")
         quiet(cli.main, ["files", self.path, "--out", out, "--no-carve"])
         self.assertTrue(os.path.isdir(os.path.join(out, "files", "Mac Drive", "Pieces")))
+
+
+class TestApfs(Base):
+    """A modern Mac drive written by the linux-apfs-rw driver in a QEMU guest, checked clean by apfsck."""
+
+    def open(self, path):
+        img = Image(path)
+        self.addCleanup(img.close)
+        part = self.info(path).partitions[0]
+        return img, part, open_fs(img, part)
+
+    def test_every_file_exact(self):
+        img, part, fs = self.open(os.path.join(TMP, "mac-apfs.img"))
+        self.assertEqual((part.fs, fs.label), ("APFS", "Mac SSD"))
+        truth = {t["path"]: t for t in manifest("mac-apfs") if not t["deleted"]}
+        got = {e.path: e for e in fs.entries() if not e.is_dir}
+        self.assertEqual(set(got), set(truth))
+        for p, t in truth.items():
+            self.assertEqual(sha(content(img, got[p])), t["sha256"], p)
+        self.assertEqual(fs.notes, [])
+
+    @unittest.skipUnless(os.path.exists(SEVEN_ZIP), "7-Zip not installed")
+    def test_agrees_with_7zip(self):
+        path = os.path.join(TMP, "mac-apfs.img")
+        out = subprocess.run([SEVEN_ZIP, "l", "-slt", path], capture_output=True, text=True, encoding="utf-8").stdout
+        listed, cur = set(), {}
+        for line in out.splitlines() + [""]:
+            if not line.strip():
+                # for APFS, 7-Zip gives a Unix Mode instead of a Folder field: regular files start with '-'
+                if cur.get("Mode", "").startswith("-") and "Path" in cur and cur["Path"] != path:
+                    listed.add("/" + unicodedata.normalize("NFC", cur["Path"].replace("\\", "/")))
+                cur = {}
+            elif " = " in line:
+                k, v = line.split(" = ", 1)
+                cur[k] = v
+        img, part, fs = self.open(path)
+        self.assertEqual({e.path for e in fs.entries() if not e.is_dir}, listed)
+
+    def test_damaged_tree_node_is_reported_not_trusted(self):
+        path = os.path.join(TMP, "mac-apfs.img")
+        img, part, fs = self.open(path)
+        apsb = fs.volumes[0]
+        vomap = fs._load_omap(struct.unpack_from("<Q", apsb, 128)[0])
+        root = fs._resolve(vomap, struct.unpack_from("<Q", apsb, 136)[0], fs.xid)
+        off = root * fs.bs + 200
+        damaged = wiped_copy(self.tmp, "mac-apfs", [(off, off + 64)])
+        img2, part2, fs2 = self.open(damaged)
+        entries = fs2.entries()
+        self.assertTrue(any("checksum" in n for n in fs2.notes), fs2.notes)
+        truth = {t["sha256"] for t in manifest("mac-apfs")}
+        for e in entries:
+            if not e.is_dir:
+                self.assertIn(sha(content(img2, e)), truth, f"{e.path} came back wrong instead of missing")
+
+    def test_wiped_block_zero(self):
+        path = wiped_copy(self.tmp, "mac-apfs", [(0, 4096)])
+        img, part, fs = self.open(path)
+        self.assertEqual(part.fs, "APFS")
+        self.assertTrue(any("checkpoint" in n for n in fs.notes), fs.notes)
+        self.assertEqual(len([e for e in fs.entries() if not e.is_dir]), 15)
+
+    def test_encrypted_volume_is_explained(self):
+        from salvage.fs import apfs
+        path = os.path.join(TMP, "mac-apfs.img")
+        img, part, fs = self.open(path)
+        apsb = bytearray(fs.volumes[0])
+        flags, = struct.unpack_from("<Q", apsb, 264)
+        struct.pack_into("<Q", apsb, 264, flags & ~apfs.FS_UNENCRYPTED)
+        struct.pack_into("<Q", apsb, 0, apfs.fletcher64(apsb))          # a valid block, not a damaged one
+        oid = struct.unpack_from("<Q", fs.nx, 184)[0]
+        at = fs._resolve(fs.omap, oid) * fs.bs
+        with open(path, "rb") as f:
+            data = bytearray(f.read())
+        data[at:at + len(apsb)] = apsb
+        enc = os.path.join(self.tmp, "encrypted.img")
+        with open(enc, "wb") as f:
+            f.write(data)
+        img2, part2, fs2 = self.open(enc)
+        self.assertEqual(fs2.entries(), [])
+        self.assertTrue(any("encrypted" in n for n in fs2.notes), fs2.notes)
 
 
 class TestNames(unittest.TestCase):

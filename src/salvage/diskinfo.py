@@ -127,6 +127,10 @@ def probe_backup(read_bytes, start, length):
             return fs, rel, b
         if fs == "NTFS" and volume_length(fs, b) - struct.unpack_from("<H", b, 11)[0] == rel:
             return fs, rel, b
+    from .fs.apfs import find_container_superblock          # APFS: copies in the checkpoint area
+    found = find_container_superblock(lambda off, n: read_bytes(start + off, n) or bytes(n), limit=64)
+    if found:
+        return "APFS", found[0], found[1]
     return None
 
 

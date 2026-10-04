@@ -189,3 +189,19 @@ What it relies on, to confirm on the first real phone:
   fragmented files written afterwards (checked: none of their bytes remain anywhere in the image, while
   the same check finds the live files). Carving itself is proven on the other filesystems.
 * Not done: APFS, macOS decmpfs compression (reported, not decoded), HFS wrapper (classic HFS).
+
+# APFS (v0.10.0)
+
+* Fixture: no stock kernel writes APFS. tools/fixtures/make_apfs.sh builds apfsprogs (mkapfs, apfsck) and the
+  out-of-tree linux-apfs-rw driver (its own Makefile, KERNELRELEASE=<guest kernel>; a plain kbuild fails on
+  the generated version.h) in ubuntu:24.04, boots Ubuntu's kernel in QEMU with the driver, replays the
+  recorded operations with `mount -o readwrite` (experimental write support), then runs apfsck: clean.
+  7-Zip 26.03 lists the same 15 files (for APFS its -slt output has a Unix Mode, not a Folder field).
+* Reader: newest valid NXSB from the checkpoint descriptor area (block 0 fallback scan when it is wiped),
+  container omap → APSB → volume omap → virtual FS tree; Fletcher-64 on every node; inode xfields for the
+  dstream size; hashed and plain dir-record keys; file extents keyed by the inode's private id.
+* Results: 15/15 exact. The driver rewrites block 0 on unmount (xid 37 = newest checkpoint), so the
+  checkpoint path is exercised by a test that wipes block 0. Deleted files are overwritten in this fixture
+  (the driver reused their blocks; checked like HFS+), so APFS carving is untested here.
+* Encryption is detected from APFS_FS_UNENCRYPTED; the test flips it and re-signs the block so the checksum
+  stays valid.
