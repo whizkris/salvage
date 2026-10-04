@@ -273,7 +273,7 @@ class Carver:
         """[(offset, length, ext, extents, note)] of every file found, earliest first, never overlapping.
 
         extents: where the file's bytes are; more than one piece for a photo rebuilt from pieces."""
-        from . import jpeg
+        from . import jpeg, png
         hits = self.hits(lo, hi)
         starts = [h[0] for h in hits]
         found = []
@@ -285,12 +285,13 @@ class Carver:
             r = self.reader
             nxt = next((s for s in starts[k + 1:] if s > off), None)
             note = ""
-            if kind == "jpg":
-                res = jpeg.analyze(self.img, off, self.cluster_of(off), self._skipped)
+            if kind in ("jpg", "png"):
+                checker = jpeg if kind == "jpg" else png
+                res = checker.analyze(self.img, off, self.cluster_of(off), self._skipped)
                 if res is None:
                     continue
                 if res.status in ("ok", "repaired", "broken") and res.length > 0:
-                    found.append((off, res.length, "jpg", res.extents, res.note))
+                    found.append((off, res.length, kind, res.extents, res.note))
                     claimed_to = res.extents[0][0] + res.extents[0][1]
                     claimed += res.extents[1:]
                     continue

@@ -225,3 +225,17 @@ What it relies on, to confirm on the first real phone:
   decoy-photo gaps, clusters 512 B, 4 KB, 16 KB, 32 KB): 98 exact, 10 reported broken, 0 wrong, 41 s. All 10
   broken are 512-byte clusters with ~1 KB pieces; every 4/16/32 KB layout was rebuilt exactly.
 * Test photos: tools/fixtures/make_jpegs.py (Pillow, restart_marker_rows / _blocks) -> tests/fixtures/jpeg.
+
+# PNG pieces and CI (v0.12.0)
+
+* png.py: walk chunks checking CRC-32; the failing chunk holds the cut; cut points are cluster boundaries in
+  it; a candidate continuation must complete the chunk with the right CRC and be followed by a plausible
+  chunk header (or be IEND). Randomised check (40 layouts, 8 KB and 64 KB IDAT chunks, 4 KB / 32 KB clusters,
+  random / zero / decoy-PNG gaps): 35 exact, 5 incomplete, 0 wrong, 1.3 s. All 5 incomplete have a piece
+  smaller than a chunk (a chunk spread over 3+ pieces); proving those needs inflating the data and checking
+  each row's filter byte (future work).
+* Test PNGs from tools/fixtures/make_jpegs.py; "8 KB" ones are re-chunked like Android screenshots, Pillow
+  itself writes 64 KB IDAT chunks.
+* CI (.github/workflows/ci.yml): tests on Windows with Python 3.10 / 3.12 / 3.14, the JPEG stress test, an exe
+  build + smoke test as an artifact. Running the suite on Python 3.11 locally found a 3.12-only f-string
+  (multi-line expression) in diskinfo.py that broke every import on older Pythons.

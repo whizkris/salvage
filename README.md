@@ -163,6 +163,9 @@ C2 fall back to re-read and compare. Details and the hard-won gotchas: [docs/NOT
   join proved by decoding and, without restart markers, by how well the picture's brightness lines up with
   the row above. Up to 4 pieces. A photo whose pieces cannot all be found is saved as far as it is its own,
   and marked; it is never filled in with something else. Progressive JPEGs are not checked.
+- **PNG images stored in pieces too.** Every PNG chunk carries a checksum, so a join only counts when the
+  chunk it completes has the right CRC-32 and is followed by a real chunk. A piece smaller than one of the
+  image's data chunks cannot be proved and is reported incomplete instead.
 - Every file whose bytes fall in unreadable sectors is saved with zeros there and listed in
   `files.csv` with the exact number of bytes lost.
 
@@ -175,7 +178,7 @@ C2 fall back to re-read and compare. Details and the hard-won gotchas: [docs/NOT
 - [x] NTFS-compressed files, backup boot sectors, lost partition tables
 - [x] ext2 / ext3 / ext4
 - [x] HFS+ (Mac OS Extended) and APFS
-- [x] Photos (JPEG) stored in pieces
+- [x] Photos (JPEG) and PNG images stored in pieces
 - [ ] Encrypted APFS with a password, macOS-compressed files, EFS-encrypted NTFS files, other file types stored in pieces
 - [x] Phones: copy everything still reachable off an Android phone (simulated so far; first real phone run pending)
 - [x] A simple window on top for people who don't use a terminal (`salvage gui`)

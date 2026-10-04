@@ -225,7 +225,7 @@ def build_files(s):
             if broken:
                 extra.append(f"{broken:,} in pieces that could not all be found (first part saved)")
             lines.append(f"    {ext:<5} {n:>6,}  {hs(size):>9}" + (f"   {'; '.join(extra)}" if extra else ""))
-        lines.append("    Carved files have no names or folders. Photos (JPEG) are checked and rebuilt when they "
+        lines.append("    Carved files have no names or folders. Photos (JPEG) and PNG images are checked and rebuilt when they "
                      "were stored in pieces; other carved files stored in pieces come out cut short or mixed "
                      "with other data, so open them to check.")
     if s["damaged"]:
