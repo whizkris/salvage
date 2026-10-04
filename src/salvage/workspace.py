@@ -119,7 +119,7 @@ class Workspace:
             if new and self.disk:
                 # full size from the start, but sparse: unread areas take no space and read as zeros
                 w.set_sparse(self._user)
-                self._user.truncate(self.info.sectors * self.bs)
+                w.set_size(self._user, self.info.sectors * self.bs)      # not truncate(): that writes zeros
         return self._user
 
     @property

@@ -243,3 +243,31 @@ class TestCli(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBigImage(unittest.TestCase):
+    """A copy file for a big disk must be created instantly and take no space until sectors are read
+    (found on a real 123 GB USB stick: truncate() wrote zeros for minutes before copying anything)."""
+
+    def test_100_gb_image_is_instant_and_sparse(self):
+        import time
+        from salvage.diskinfo import DiskInfo
+        from salvage.disc import Track
+        info = DiskInfo()
+        info.block_size, info.sectors = 512, 100 * 10 ** 9 // 512
+        info.size = info.sectors * 512
+        info.tracks = [Track(1, 0, info.sectors, False, "cooked")]
+        with tempfile.TemporaryDirectory() as d:
+            ws = Workspace(os.path.join(d, "big"), info)
+            t = time.time()
+            ws.put_user(info.sectors - 1, b"z" * 512)          # the very last sector
+            ws.put_user(0, b"a" * 512)
+            ws.close()
+            self.assertLess(time.time() - t, 5)
+            path = os.path.join(d, "big", "disk.img")
+            self.assertEqual(os.path.getsize(path), info.size)
+            if os.name == "nt":
+                import ctypes
+                hi = ctypes.c_ulong(0)
+                lo = ctypes.windll.kernel32.GetCompressedFileSizeW(path, ctypes.byref(hi))
+                self.assertLess((hi.value << 32) | lo, 64 << 20, "the image should be sparse, not 100 GB of zeros")

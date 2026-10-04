@@ -251,3 +251,20 @@ What it relies on, to confirm on the first real phone:
   last piece (computing them from the first piece's absolute offsets was a bug: 3 layouts failed).
 * tools/fixtures/png_stress.py (now in CI): 40/40 exact, 0 wrong, 0.7 s (was 35 exact, 5 incomplete).
 * CI actions moved to checkout / setup-python / upload-artifact v7 (Node 20 deprecation warnings).
+
+# First real-hardware test: SanDisk Cruzer Blade 123 GB USB stick (4 Oct 2026)
+
+* Bug found: Workspace sized the sparse disk.img with Python's truncate(), which on Windows (the C runtime's
+  _chsize) grows a file by WRITING ZEROS. On the 123 GB stick salvage sat at 100% CPU writing zeros (66 GB
+  of them across two runs) before copying a single sector; the simulated disks were only megabytes. Fixed
+  with winapi.set_size (SetFilePointerEx + SetEndOfFile): a 100 GB image is now created in 0.02 s and uses
+  no space until sectors are read (new test TestBigImage).
+* Then, as administrator: identify correct (MBR, one exFAT partition, serial read), 3-minute copy of 774 MB
+  with 0 unreadable sectors, sparse image using only the copied space; `files` listed exactly what Windows
+  shows (3 live files) and openwrt.bin came back byte-identical (SHA-256) with its original timestamp.
+* A rename on exFAT leaves the old entry deleted with its clusters in use by the new name: it was reported
+  "overwritten (may be garbage)". files.mark_renames now says "renamed or moved: the same data is still
+  there as <path>" when a deleted entry has exactly a live file's size and extents.
+* Speed: raw reads 4-6 MB/s at 1-16 MB per read, buffered or unbuffered; the stick (USB 2) is the limit, the
+  1 MiB chunk is fine. A full 123 GB copy of this stick would take 6-9 hours.
+* Elevated runs from the tool shell: Start-Process -Verb RunAs (cmd /c ... > log); the UAC prompt has to be approved at the desk.

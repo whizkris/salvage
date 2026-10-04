@@ -53,6 +53,22 @@ def part_label(p):
     return f"P{p.index}{lab}" if p.scheme != "none" else (safe_part(p.label) or (p.fs or "volume"))
 
 
+def mark_renames(entries):
+    """A rename or move leaves the old entry 'deleted' with its clusters 'in use': by the same file under its
+    new name. That is not overwritten data, so say what it really is (found on a real exFAT stick)."""
+    live = {}
+    for e in entries:
+        if not e.deleted and not e.is_dir and e.extents:
+            live.setdefault((e.size, tuple(e.extents)), e.path)
+    for e in entries:
+        if e.deleted and e.overwritten and e.extents:
+            same = live.get((e.size, tuple(e.extents)))
+            if same:
+                e.overwritten = False
+                e.notes = [n for n in e.notes if not n.startswith("deleted:")]
+                e.notes.append(f"renamed or moved: the same data is still there as {same}")
+
+
 class Recovery:
     def __init__(self, img, info, out, log=print):
         self.img, self.info, self.out, self.log = img, info, out, log
@@ -124,6 +140,7 @@ class Recovery:
             if not p.label and getattr(fs, "label", ""):          # some volumes name themselves only in their catalog
                 p.label = fs.label
                 summary["name"], summary["label"] = part_label(p), p.label
+            mark_renames(entries)
             for e in entries:
                 if e.is_dir or (e.deleted and not deleted) or (not e.deleted and not live):
                     continue

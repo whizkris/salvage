@@ -52,6 +52,7 @@ if AVAILABLE:
     k32.CloseHandle.argtypes = [ctypes.c_void_p]
     k32.SetThreadExecutionState.argtypes = [wt.DWORD]
     k32.GetVolumePathNameW.argtypes = [wt.LPCWSTR, wt.LPWSTR, wt.DWORD]
+    k32.SetEndOfFile.argtypes = [ctypes.c_void_p]
     k32.GetVolumeInformationW.argtypes = [wt.LPCWSTR, wt.LPWSTR, wt.DWORD, ctypes.c_void_p,
                                           ctypes.c_void_p, ctypes.c_void_p, wt.LPWSTR, wt.DWORD]
     INVALID_HANDLE = ctypes.c_void_p(-1).value
@@ -149,6 +150,22 @@ def set_sparse(fileobj):
     if AVAILABLE:
         import msvcrt
         ioctl(msvcrt.get_osfhandle(fileobj.fileno()), FSCTL_SET_SPARSE)
+
+
+def set_size(fileobj, size):
+    """Make a file `size` bytes long without writing anything.
+
+    Python's truncate() on Windows grows a file by writing zeros (the C runtime's _chsize), which for a
+    123 GB USB stick meant writing 123 GB of zeros before the first sector was copied. SetEndOfFile only
+    moves the end of the file: on a sparse file that is instant and takes no space."""
+    if not AVAILABLE:
+        fileobj.truncate(size)
+        return
+    import msvcrt
+    fileobj.flush()
+    h = msvcrt.get_osfhandle(fileobj.fileno())
+    if not k32.SetFilePointerEx(h, size, None, 0) or not k32.SetEndOfFile(h):
+        raise OSError(ctypes.get_last_error(), "could not set the size of the disk image")
 
 
 def keep_awake(on=True):

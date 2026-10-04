@@ -560,3 +560,18 @@ class TestNames(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRenames(unittest.TestCase):
+    def test_a_rename_is_not_called_overwritten(self):
+        from salvage.fs import Entry
+        live = Entry("/openwrt.bin", 7596969, extents=[(1048576 + 4096, 7596969)])
+        old = Entry("/openwrt-old-name.bin", 7596969, deleted=True, extents=[(1048576 + 4096, 7596969)])
+        old.overwritten = True
+        old.notes.append("deleted: read as one contiguous piece from its first cluster")
+        other = Entry("/gone.jpg", 5000, deleted=True, extents=[(1048576 + 4096, 5000)])
+        other.overwritten = True                       # same clusters, different size: really overwritten
+        files.mark_renames([live, old, other])
+        self.assertFalse(old.overwritten)
+        self.assertIn("renamed or moved: the same data is still there as /openwrt.bin", old.notes)
+        self.assertTrue(other.overwritten)
