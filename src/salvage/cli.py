@@ -13,6 +13,7 @@ import argparse
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 
@@ -27,7 +28,7 @@ from .c2 import Checker
 from .imager import Imager, OutOfTime, Reader
 from .workspace import BAD, CHUNKFAIL, GOOD, GOOD_RAW, UNTRIED, Workspace
 
-EXIT_OK, EXIT_ERROR, EXIT_DRIVE_LOST, EXIT_OUT_OF_TIME = 0, 1, 2, 3
+EXIT_OK, EXIT_ERROR, EXIT_DRIVE_LOST, EXIT_OUT_OF_TIME, EXIT_STOPPED = 0, 1, 2, 3, 130
 DISK_RE = re.compile(r"^(?:\\\\\.\\)?(?:disk|physicaldrive)(\d+)$", re.I)
 
 
@@ -394,16 +395,31 @@ def main(argv=None):
     p.add_argument("--max-minutes", type=float, default=None, help="stop after this long; run again to continue")
     p.set_defaults(fn=cmd_phone)
 
+    p = sub.add_parser("gui", help="open salvage's window (in your browser, on this computer only)")
+    p.add_argument("--port", type=int, default=0, help=argparse.SUPPRESS)
+    p.add_argument("--no-browser", action="store_true", help=argparse.SUPPRESS)
+    p.set_defaults(fn=lambda a: __import__("salvage.gui", fromlist=["serve"]).serve(a.port, not a.no_browser))
+
     p = sub.add_parser("status", help="show how far a work folder has got")
     p.add_argument("folder")
     p.set_defaults(fn=cmd_status)
 
     a = ap.parse_args(argv)
+    if hasattr(signal, "SIGBREAK"):
+        # the window stops a job with Ctrl+Break: make it a clean stop that saves, like Ctrl+C
+        signal.signal(signal.SIGBREAK, _interrupt)
     try:
         return a.fn(a)
     except blockdev.AdminNeeded as e:
         print(f"salvage: {e}")
         return EXIT_ERROR
+    except KeyboardInterrupt:
+        print("Stopped. Everything read so far is saved; run the same command again to continue.")
+        return EXIT_STOPPED
+
+
+def _interrupt(*_):
+    raise KeyboardInterrupt
 
 
 if __name__ == "__main__":

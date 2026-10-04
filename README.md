@@ -31,6 +31,17 @@ Pure Python standard library. Nothing to install, no drivers.
 
 ## Use
 
+**The easy way:** `salvage gui` opens a window in your browser. Choose the device, choose where the
+copy goes, and press Start. You watch a live map of the device fill in as it is read: green read,
+red unreadable, grey not read yet. When it finishes you get the report and an *Open the folder*
+button. Disks get their files pulled out automatically afterwards. *Stop safely* keeps everything
+read so far, and starting again from the same folder carries on. The window runs on this computer
+only; a one-time key in its address keeps other websites and users out. It has a *Restart as
+administrator* button for disks, and practice devices (a camera card with deleted photos, a
+scratched Video CD, a phone...) to try first.
+
+**The command line**, for scripts and for people who like it:
+
 ```
 salvage devices                                    what is plugged in: CD/DVD drives and disks
 salvage identify E:                                what is on it (reads a few sectors, never writes)
@@ -128,7 +139,7 @@ C2 fall back to re-read and compare. Details and the hard-won gotchas: [docs/NOT
 - [x] Carving: photos, videos and documents found by their contents when the filesystem is gone
 - [ ] NTFS-compressed files, ext4, HFS+/APFS, backup boot sectors when the main one is wiped
 - [x] Phones: copy everything still reachable off an Android phone (simulated so far; first real phone run pending)
-- [ ] A simple window on top for people who don't use a terminal
+- [x] A simple window on top for people who don't use a terminal (`salvage gui`)
 
 ## Tests
 

@@ -167,3 +167,34 @@ def sd_card():
 
 
 DISK_SAMPLES = {"usb-stick": usb_stick, "ssd": ssd_gpt, "sd-card": sd_card}
+
+
+def camera_card():
+    """A real FAT32 card (made by mkfs.vfat, filled and partly deleted by Linux) with two bad spots:
+    one inside a photo, one in empty space. Practising on it shows live and deleted files coming back."""
+    import gzip
+    import os
+    from .fs import Volume
+    from .fs.fat import FatFS
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "camera-card.img.gz")
+    with open(path, "rb") as f:
+        truth = bytearray(gzip.decompress(f.read()))
+
+    class Mem:
+        def read(self, off, n):
+            return bytes(truth[off:off + n]).ljust(n, b"\0")
+
+        def lost(self, off, n):
+            return 0
+    mem = Mem()
+    fs = FatFS(Volume(mem, 0, len(truth)))
+    photo = next(e for e in fs.entries() if e.path.endswith("IMG_0005.JPG"))
+    hit = photo.extents[0][0] // 512 + 4
+    dead = {hit} | set(range(60000, 60040))
+    d = FakeDisk(truth, 512, model="Camera SD card (simulated)", serial="SIMCAM01", bus="SD card",
+                 removable=True, dead=dead)
+    d.expected = {"dead": dead, "weak": set(), "damaged_photo": photo.path}
+    return d
+
+
+DISK_SAMPLES["camera-card"] = camera_card

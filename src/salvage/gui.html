@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>salvage</title>
+<style>
+:root{
+  --paper:#f5f1e8; --card:#fffdf8; --ink:#1f2533; --soft:#5d6472; --line:#d9d1c1; --line2:#e9e3d6;
+  --ring:#e0561b; --ring-ink:#fff; --good:#2b7a68; --bad:#b0412c; --pend:#cfc7b6; --warn-bg:#fff1d6; --warn:#7a4a00;
+  --focus:#1f5fbf; --shadow:0 1px 0 rgba(31,37,51,.06), 0 6px 18px -10px rgba(31,37,51,.25);
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+  --sans:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+  --mono:"Cascadia Mono",Consolas,"SFMono-Regular",monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{--paper:#191c22; --card:#22262e; --ink:#ece6da; --soft:#a8a397; --line:#3a3f49; --line2:#2d3139;
+    --ring:#f0703a; --good:#4fb39a; --bad:#e0694f; --pend:#4a4f59; --warn-bg:#3a2e17; --warn:#f3c77a; --focus:#7fb0ff;
+    --shadow:0 1px 0 rgba(0,0,0,.3), 0 8px 20px -12px rgba(0,0,0,.6);}
+}
+*{box-sizing:border-box}
+html{background:var(--paper)}
+body{margin:0; color:var(--ink); font:16px/1.5 var(--sans); background:var(--paper);
+  background-image:radial-gradient(rgba(120,100,60,.05) 1px, transparent 1px); background-size:22px 22px}
+.wrap{max-width:920px; margin:0 auto; padding:28px 18px 80px}
+header{display:flex; align-items:center; gap:14px; margin-bottom:26px}
+header h1{font:600 34px/1 var(--serif); letter-spacing:-.5px; margin:0}
+header .tag{color:var(--soft); font-size:14px; margin-top:4px}
+header .right{margin-left:auto; display:flex; gap:8px; align-items:center}
+.badge{font-size:12.5px; white-space:nowrap; padding:3px 10px; border-radius:99px; border:1px solid var(--line); color:var(--soft); background:var(--card)}
+.badge.admin{border-color:var(--good); color:var(--good)}
+h2{font:600 23px/1.2 var(--serif); margin:34px 0 4px}
+h2 .n{display:inline-grid; place-items:center; width:30px; height:30px; border-radius:50%; background:var(--ink); color:var(--paper);
+  font:600 15px var(--sans); margin-right:10px; vertical-align:3px}
+.lead{color:var(--soft); margin:0 0 16px 40px}
+.grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:12px}
+.dev{position:relative; display:flex; gap:12px; text-align:left; padding:14px; border-radius:12px; border:1.5px solid var(--line);
+  background:var(--card); box-shadow:var(--shadow); cursor:pointer; color:inherit; font:inherit; transition:transform .12s, border-color .12s}
+.dev:hover{transform:translateY(-1px); border-color:var(--soft)}
+.dev[aria-pressed=true]{border-color:var(--ring); box-shadow:0 0 0 3px color-mix(in srgb,var(--ring) 22%,transparent), var(--shadow)}
+.dev:disabled{opacity:.55; cursor:not-allowed; transform:none}
+.dev svg{flex:none; width:46px; height:46px}
+.dev b{display:block; font-weight:600; line-height:1.25; margin-bottom:2px; overflow-wrap:anywhere}
+.dev small{display:block; color:var(--soft); font-size:13.5px}
+.dev .chips{margin-top:6px; display:flex; gap:5px; flex-wrap:wrap}
+.chip{font-size:12px; padding:1px 8px; border-radius:99px; background:var(--line2); color:var(--soft)}
+.chip.sys{background:var(--warn-bg); color:var(--warn)}
+details.sims{margin-top:14px}
+details.sims summary{cursor:pointer; color:var(--soft); font-size:14.5px}
+details.sims .grid{margin-top:10px}
+.note{display:flex; gap:12px; align-items:center; background:var(--warn-bg); color:var(--warn); border-radius:10px; padding:12px 14px; margin:14px 0}
+.note p{margin:0; flex:1}
+button.btn{font:600 15px var(--sans); border-radius:10px; padding:10px 18px; border:1.5px solid var(--ink); background:var(--card); color:var(--ink); cursor:pointer}
+button.btn:hover{background:var(--line2)}
+button.btn.primary{background:var(--ring); border-color:var(--ring); color:var(--ring-ink); padding:13px 26px; font-size:16.5px}
+button.btn.primary:hover{filter:brightness(1.06)}
+button.btn:disabled{opacity:.5; cursor:not-allowed}
+button.link{border:0; background:none; color:var(--soft); text-decoration:underline; cursor:pointer; font:inherit; font-size:14px; padding:0}
+:focus-visible{outline:3px solid var(--focus); outline-offset:2px}
+.panel{background:var(--card); border:1.5px solid var(--line); border-radius:14px; padding:18px; box-shadow:var(--shadow)}
+.row{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+input[type=text]{flex:1; min-width:220px; font:15px var(--mono); padding:10px 12px; border-radius:9px; border:1.5px solid var(--line); background:var(--paper); color:var(--ink)}
+.dests{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px}
+.dest{font-size:13.5px; padding:5px 11px; border-radius:99px; border:1.5px solid var(--line); background:var(--paper); cursor:pointer; color:inherit}
+.dest:hover{border-color:var(--soft)}
+.dest.no{text-decoration:line-through; opacity:.6; cursor:not-allowed}
+.opts{margin-top:14px; display:grid; gap:8px}
+.opts label{display:flex; gap:9px; align-items:baseline; font-size:15px}
+.opts .cats{display:flex; flex-wrap:wrap; gap:6px 14px; margin-left:26px}
+.warn{color:var(--bad); font-size:14.5px; margin:8px 0 0}
+.go{margin-top:18px; display:flex; gap:14px; align-items:center; flex-wrap:wrap}
+.go small{color:var(--soft)}
+/* running */
+.phase{font:600 21px/1.25 var(--serif); margin:0 0 4px}
+.meta{color:var(--soft); font-size:14px}
+.bar{height:10px; border-radius:99px; background:var(--line2); overflow:hidden; margin:14px 0 4px}
+.bar i{display:block; height:100%; width:0; background:var(--ring); transition:width .4s}
+.bar.indet i{width:30%; animation:slide 1.4s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
+canvas{display:block; width:100%; height:auto; margin-top:14px; border-radius:8px; background:var(--paper)}
+.legend{display:flex; gap:16px; flex-wrap:wrap; font-size:13px; color:var(--soft); margin:8px 0 18px}
+.legend span::before{content:""; display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:6px; vertical-align:-1px; background:var(--c)}
+details.log{margin-top:14px}
+details.log summary{cursor:pointer; color:var(--soft); font-size:14px}
+pre{font:12.5px/1.5 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0 0; max-height:320px; overflow:auto;
+  background:var(--paper); padding:12px; border-radius:8px; border:1px solid var(--line2)}
+pre.report{max-height:none; font-size:13.5px; background:var(--card); border:0; padding:0}
+.done-head{display:flex; gap:14px; align-items:center}
+.done-head svg{width:44px; height:44px; flex:none}
+.hidden{display:none !important}
+footer{margin-top:44px; color:var(--soft); font-size:13px; display:flex; gap:12px; flex-wrap:wrap}
+@media (max-width:560px){ .lead{margin-left:0} header h1{font-size:28px} h2 .n{display:none} }
+@media (prefers-reduced-motion: reduce){ *{transition:none !important; animation:none !important} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <svg viewBox="0 0 48 48" width="46" height="46" aria-hidden="true">
+      <circle cx="24" cy="24" r="17" fill="none" stroke="var(--ring)" stroke-width="9"/>
+      <circle cx="24" cy="24" r="17" fill="none" stroke="var(--card)" stroke-width="9" stroke-dasharray="13.35 13.35" stroke-dashoffset="6.68"/>
+      <circle cx="24" cy="24" r="21.5" fill="none" stroke="var(--ink)" stroke-width="1.3"/>
+      <circle cx="24" cy="24" r="12.5" fill="none" stroke="var(--ink)" stroke-width="1.3"/>
+    </svg>
+    <div>
+      <h1>salvage</h1>
+      <div class="tag">Careful recovery from discs, disks, cards and phones. It only ever reads.</div>
+    </div>
+    <div class="right"><span id="adminBadge" class="badge">…</span></div>
+  </header>
+
+  <!-- 1. source -->
+  <section id="pick">
+    <h2><span class="n">1</span>What needs rescuing?</h2>
+    <p class="lead">Plug it in, then choose it. Nothing is written to it, ever.</p>
+    <div id="adminNote" class="note hidden">
+      <p><b>Disks and cards need administrator rights</b> to be read sector by sector. CDs, DVDs and phones don't.</p>
+      <button class="btn" id="elevate">Restart as administrator</button>
+    </div>
+    <div id="devices" class="grid" role="group" aria-label="Devices"></div>
+    <p id="nodev" class="lead hidden" style="margin-left:0">Nothing found yet. Plug the device in and press <button class="link" id="refresh2">look again</button>.</p>
+    <details class="sims"><summary>Practise first on a simulated device (no hardware needed)</summary>
+      <div id="sims" class="grid"></div>
+    </details>
+    <p style="margin-top:12px"><button class="link" id="refresh">Look again for devices</button></p>
+  </section>
+
+  <!-- 2. destination -->
+  <section id="dest" class="hidden">
+    <h2><span class="n">2</span>Where should the copy go?</h2>
+    <p class="lead" id="destLead">Pick a folder on a <b>different</b> disk with enough free space.</p>
+    <div class="panel">
+      <div class="row">
+        <input type="text" id="folder" spellcheck="false" aria-label="Folder for the copy">
+        <button class="btn" id="browse">Browse…</button>
+      </div>
+      <div class="dests" id="dests"></div>
+      <p class="warn hidden" id="destWarn"></p>
+      <div class="opts" id="opts"></div>
+      <div class="go">
+        <button class="btn primary" id="start">Start the rescue</button>
+        <small id="goNote">You can stop at any time and carry on later.</small>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. running / done -->
+  <section id="run" class="hidden">
+    <h2><span class="n">3</span><span id="runTitle">Rescuing</span></h2>
+    <div class="panel">
+      <div id="runHead">
+        <p class="phase" id="phase">Starting…</p>
+        <div class="meta" id="runMeta"></div>
+        <div class="bar indet" id="bar"><i></i></div>
+      </div>
+      <div id="mapBox" class="hidden">
+        <canvas id="map" width="880" height="220" aria-label="Map of the device: green read, red unreadable, grey not read yet"></canvas>
+        <div class="legend"><span style="--c:var(--good)">read</span><span style="--c:var(--bad)">unreadable</span><span style="--c:var(--pend)">not read yet</span><span id="mapNote"></span></div>
+      </div>
+      <div id="doneBox" class="hidden">
+        <div class="done-head">
+          <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" fill="var(--good)"/><path d="M12.5 22.5l6.5 6.5 13-14" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <div><p class="phase" id="doneTitle">Finished</p><div class="meta" id="doneMeta"></div></div>
+        </div>
+        <pre class="report" id="report"></pre>
+      </div>
+      <div class="go">
+        <button class="btn" id="stop">Stop safely</button>
+        <button class="btn primary hidden" id="filesBtn">Get the files out</button>
+        <button class="btn hidden" id="openBtn">Open the folder</button>
+        <button class="btn hidden" id="again">Rescue something else</button>
+      </div>
+      <details class="log"><summary>What it's doing, line by line</summary><pre id="log"></pre></details>
+    </div>
+  </section>
+
+  <footer><span id="ver"></span><span>Runs on this computer only.</span><button class="link" id="quit">Close salvage</button></footer>
+</div>
+
+<script>
+"use strict";
+const KEY = new URLSearchParams(location.search).get("k") || "";
+const $ = id => document.getElementById(id);
+const S = {dev: null, devices: null, dests: [], since: 0, folder: "", kind: "", polling: null, lastMap: 0};
+
+async function api(path, body) {
+  const opt = {headers: {"X-Salvage-Key": KEY}};
+  if (body !== undefined) { opt.method = "POST"; opt.body = JSON.stringify(body); opt.headers["Content-Type"] = "application/json"; }
+  const r = await fetch(path, opt);
+  const j = await r.json().catch(() => ({error: "no answer"}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+const ICON = {
+  disc: `<circle cx="24" cy="24" r="19" fill="var(--line2)" stroke="var(--ink)" stroke-width="1.6"/><circle cx="24" cy="24" r="12" fill="none" stroke="var(--soft)" stroke-width="1" stroke-dasharray="2 3"/><circle cx="24" cy="24" r="4.5" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/><path d="M30 10.5a15 15 0 0 1 7 6" stroke="var(--ring)" stroke-width="2.2" fill="none" stroke-linecap="round"/>`,
+  hdd: `<rect x="7" y="5" width="34" height="38" rx="4" fill="var(--line2)" stroke="var(--ink)" stroke-width="1.6"/><circle cx="24" cy="21" r="11" fill="var(--card)" stroke="var(--ink)" stroke-width="1.4"/><circle cx="24" cy="21" r="2.2" fill="var(--ink)"/><path d="M33 36l-8-12" stroke="var(--ring)" stroke-width="2.4" stroke-linecap="round"/><circle cx="12" cy="38" r="1.4" fill="var(--soft)"/>`,
+  ssd: `<rect x="5" y="12" width="38" height="24" rx="3" fill="var(--line2)" stroke="var(--ink)" stroke-width="1.6"/><rect x="10" y="17" width="9" height="9" rx="1.5" fill="var(--card)" stroke="var(--ink)" stroke-width="1.2"/><rect x="22" y="17" width="9" height="9" rx="1.5" fill="var(--card)" stroke="var(--ink)" stroke-width="1.2"/><path d="M5 31h38" stroke="var(--soft)"/><path d="M36 19v8" stroke="var(--ring)" stroke-width="2.4" stroke-linecap="round"/>`,
+  usb: `<rect x="15" y="4" width="18" height="12" rx="1.5" fill="var(--card)" stroke="var(--ink)" stroke-width="1.6"/><rect x="19" y="8" width="3.4" height="3.4" fill="var(--ink)"/><rect x="25.6" y="8" width="3.4" height="3.4" fill="var(--ink)"/><rect x="12" y="16" width="24" height="28" rx="5" fill="var(--line2)" stroke="var(--ink)" stroke-width="1.6"/><circle cx="24" cy="34" r="3" fill="var(--ring)"/>`,
+  card: `<path d="M12 5h17l8 8v28a2 2 0 0 1-2 2H12a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" fill="var(--line2)" stroke="var(--ink)" stroke-width="1.6"/><path d="M15 6v8M19 6v8M23 6v8M27 6v8" stroke="var(--ink)" stroke-width="1.4"/><rect x="15" y="25" width="17" height="10" rx="2" fill="var(--card)" stroke="var(--soft)"/><path d="M17.5 30h12" stroke="var(--ring)" stroke-width="2.2" stroke-linecap="round"/>`,
+  phone: `<rect x="13" y="3" width="22" height="42" rx="5" fill="var(--line2)" stroke="var(--ink)" stroke-width="1.6"/><rect x="16" y="9" width="16" height="28" rx="1.5" fill="var(--card)"/><path d="M20 6h8" stroke="var(--ink)" stroke-width="1.4" stroke-linecap="round"/><circle cx="24" cy="41" r="1.6" fill="var(--soft)"/><path d="M19.5 25l3 3 6-7" fill="none" stroke="var(--ring)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+};
+const icon = k => `<svg viewBox="0 0 48 48" aria-hidden="true">${ICON[k] || ICON.hdd}</svg>`;
+const kindOf = d => d.kind === "phone" ? "phone" : d.kind === "disc" ? "disc" : "disk";
+
+function card(d, admin) {
+  const locked = d.needs_admin && !admin && !d.source.startsWith("sim:");
+  const chips = [];
+  (d.letters || []).forEach(l => chips.push(`<span class="chip">${esc(l)}:</span>`));
+  if (d.system) chips.push(`<span class="chip sys">Windows runs from here</span>`);
+  if (locked) chips.push(`<span class="chip">needs administrator</span>`);
+  const b = document.createElement("button");
+  b.className = "dev"; b.type = "button"; b.setAttribute("aria-pressed", "false");
+  b.disabled = !d.ready || locked;
+  b.innerHTML = `${icon(d.kind)}<span><b>${esc(d.name)}</b><small>${esc(d.detail || "")}</small>${chips.length ? `<span class="chips">${chips.join("")}</span>` : ""}</span>`;
+  b.onclick = () => choose(d, b);
+  return b;
+}
+
+async function loadDevices() {
+  $("devices").innerHTML = ""; $("sims").innerHTML = "";
+  let r;
+  try { r = await api("/api/devices"); } catch (e) { $("devices").textContent = "Could not list devices: " + e.message; return; }
+  S.devices = r;
+  $("ver").textContent = "salvage " + r.version;
+  $("adminBadge").textContent = r.admin ? "administrator" : "standard user";
+  $("adminBadge").classList.toggle("admin", r.admin);
+  const hasDisks = r.items.some(d => d.needs_admin && !d.system);
+  $("adminNote").classList.toggle("hidden", r.admin || !r.items.some(d => d.needs_admin));
+  r.items.forEach(d => $("devices").appendChild(card(d, r.admin)));
+  r.sims.forEach(d => $("sims").appendChild(card(d, r.admin)));
+  $("nodev").classList.toggle("hidden", r.items.length > 0);
+  void hasDisks;
+}
+
+async function choose(d, el) {
+  document.querySelectorAll(".dev").forEach(x => x.setAttribute("aria-pressed", x === el ? "true" : "false"));
+  S.dev = d;
+  $("dest").classList.remove("hidden");
+  const k = kindOf(d);
+  $("start").textContent = k === "phone" ? "Start copying the phone" : "Start the rescue";
+  $("destLead").innerHTML = k === "phone"
+    ? "Pick a folder with room for everything on the phone."
+    : "Pick a folder on a <b>different</b> disk with enough free space.";
+  try { S.dests = await api("/api/destinations"); } catch (e) { S.dests = []; }
+  const diskNo = d.source.startsWith("disk") ? Number(d.source.slice(4)) : null;
+  const stamp = new Date().toISOString().slice(0, 10);
+  const safeName = d.name.replace(/[^A-Za-z0-9 ._-]+/g, "").trim().replace(/\s+/g, "-").slice(0, 40) || "device";
+  const good = S.dests.filter(x => diskNo === null || !x.disks.includes(diskNo)).sort((a, b) => b.free - a.free);
+  $("dests").innerHTML = "";
+  S.dests.forEach(x => {
+    const same = diskNo !== null && x.disks.includes(diskNo);
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "dest" + (same ? " no" : "");
+    b.textContent = `${x.letter}:  ${x.free_text} free${x.fs ? " · " + x.fs : ""}`;
+    b.title = same ? "This is the disk being rescued" : "Use this drive";
+    b.disabled = same;
+    b.onclick = () => { $("folder").value = `${x.letter}:\\salvage\\${safeName}-${stamp}`; checkDest(); };
+    $("dests").appendChild(b);
+  });
+  if (good.length) $("folder").value = `${good[0].letter}:\\salvage\\${safeName}-${stamp}`;
+  renderOpts(k);
+  checkDest();
+  $("dest").scrollIntoView({behavior: "smooth", block: "start"});
+}
+
+function renderOpts(k) {
+  const o = $("opts");
+  if (k === "phone") {
+    const cats = [["deleted","recently deleted photos"],["camera","camera"],["pictures","screenshots & pictures"],["messaging","WhatsApp & Telegram media"],["documents","documents & downloads"],["audio","recordings & music"],["videos","films"],["other","everything else"]];
+    o.innerHTML = `<label><input type="checkbox" id="oAll" checked> Everything on the phone, most precious first</label>
+      <div class="cats hidden" id="oCats">${cats.map(([v, t]) => `<label><input type="checkbox" value="${v}" checked> ${t}</label>`).join("")}</div>
+      <label><input type="checkbox" id="oMsg" checked> Contacts, call log and texts (where Android allows)</label>
+      <label><input type="checkbox" id="oVerify"> Double-check every file against the phone (slower)</label>`;
+    $("oAll").onchange = e => $("oCats").classList.toggle("hidden", e.target.checked);
+  } else {
+    o.innerHTML = `<label><input type="checkbox" id="oLimit"> Stop after <input type="text" id="oMin" value="60" style="flex:none;width:64px;min-width:0;padding:3px 6px;font-size:14px"> minutes (for a dying disk: take the easy data first)</label>`
+      + (k === "disk" ? `<label><input type="checkbox" id="oFiles" checked> When the copy is done, get the files out (including deleted ones)</label>` : "");
+  }
+}
+
+function checkDest() {
+  const f = $("folder").value.trim();
+  const w = $("destWarn");
+  let msg = "";
+  if (!/^[A-Za-z]:\\./.test(f)) msg = "Type a full folder path, like D:\\salvage\\my-card.";
+  const d = S.dev, letter = f.slice(0, 1).toUpperCase();
+  const x = S.dests.find(y => y.letter === letter);
+  if (d && d.source.startsWith("disk") && x && x.disks.includes(Number(d.source.slice(4))))
+    msg = "That folder is on the disk being rescued. Choose another drive.";
+  w.textContent = msg; w.classList.toggle("hidden", !msg);
+  $("start").disabled = !!msg;
+}
+$("folder").addEventListener("input", checkDest);
+
+$("browse").onclick = async () => {
+  $("browse").disabled = true;
+  try { const r = await api("/api/browse", {}); if (r.path) { $("folder").value = r.path; checkDest(); } }
+  catch (e) { alert(e.message); }
+  $("browse").disabled = false;
+};
+
+$("start").onclick = async () => {
+  const d = S.dev, k = kindOf(d);
+  const folder = $("folder").value.trim();
+  let body;
+  if (k === "phone") {
+    const only = $("oAll").checked ? [] : [...document.querySelectorAll("#oCats input:checked")].map(i => i.value);
+    body = {action: "phone", source: d.source, folder, options: {only, verify: $("oVerify").checked, no_messages: !$("oMsg").checked}};
+  } else {
+    const opts = {};
+    if ($("oLimit").checked) opts.max_minutes = parseFloat($("oMin").value) || 60;
+    body = {action: "rescue", source: d.source, folder, options: opts};
+    S.thenFiles = k === "disk" && $("oFiles") && $("oFiles").checked;
+  }
+  await startJob(body);
+};
+
+async function startJob(body) {
+  try { await api("/api/start", body); } catch (e) { alert(e.message); return; }
+  S.folder = body.folder; S.kind = body.action; S.since = 0;
+  $("log").textContent = "";
+  $("pick").classList.add("hidden"); $("dest").classList.add("hidden");
+  $("run").classList.remove("hidden");
+  $("runHead").classList.remove("hidden"); $("doneBox").classList.add("hidden");
+  ["filesBtn", "openBtn", "again"].forEach(i => $(i).classList.add("hidden"));
+  $("stop").classList.remove("hidden"); $("stop").disabled = false;
+  $("runTitle").textContent = {rescue: "Copying it off, carefully", files: "Getting the files out", phone: "Copying the phone"}[body.action];
+  $("mapBox").classList.toggle("hidden", body.action !== "rescue");
+  $("phase").textContent = "Starting…";
+  window.scrollTo({top: 0, behavior: "smooth"});
+  poll();
+}
+
+function fmtTime(s) { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? `${h} h ${m} min` : m ? `${m} min ${s % 60} s` : `${s} s`; }
+
+async function poll() {
+  clearTimeout(S.polling);
+  let j;
+  try { j = await api(`/api/job?since=${S.since}`); } catch (e) { S.polling = setTimeout(poll, 2000); return; }
+  if (j.none) return;
+  S.since = j.next;
+  if (j.lines.length) { const L = $("log"); L.textContent += j.lines.join("\n") + "\n"; L.scrollTop = L.scrollHeight; }
+  $("phase").textContent = j.phase || "Working…";
+  $("runMeta").textContent = `Running for ${fmtTime(j.elapsed)}` + (j.progress != null ? ` · ${j.progress.toFixed(1)}%` : "");
+  const bar = $("bar");
+  bar.classList.toggle("indet", j.progress == null);
+  bar.firstElementChild.style.width = j.progress == null ? "" : j.progress + "%";
+  if (j.kind === "rescue" && Date.now() - S.lastMap > 1500) { S.lastMap = Date.now(); drawMap(); }
+  if (j.running) { S.polling = setTimeout(poll, 1000); return; }
+  finished(j);
+}
+
+async function finished(j) {
+  if (j.kind === "rescue") await drawMap();
+  $("stop").classList.add("hidden");
+  $("runHead").classList.add("hidden");
+  $("doneBox").classList.remove("hidden");
+  const ok = j.code === 0;
+  const msg = {0: "Finished", 2: "Stopped: the device went away", 3: "Paused: time limit reached", 130: "Stopped safely"}[j.code] || "Stopped with a problem";
+  $("doneTitle").textContent = msg;
+  $("runTitle").textContent = {rescue: "The copy", files: "The files", phone: "The phone"}[j.kind] || "Done";
+  $("doneMeta").textContent = ok ? "Here is what came back." : "Everything read so far is kept. Start it again from the same folder to carry on.";
+  let rep = {text: ""};
+  try { rep = await api(`/api/report?folder=${encodeURIComponent(j.folder)}`); } catch (e) {}
+  $("report").textContent = rep.text || j.lines.slice(-30).join("\n") || $("log").textContent.split("\n").slice(-30).join("\n");
+  $("openBtn").classList.remove("hidden");
+  $("again").classList.remove("hidden");
+  const disk = S.mapKind === "disk";            // only disk copies have files to get out; discs extract already
+  if (j.kind === "rescue" && disk && ok) {
+    $("filesBtn").classList.remove("hidden");
+    if (S.thenFiles) { S.thenFiles = false; startJob({action: "files", folder: j.folder, options: {}}); return; }
+  }
+}
+
+async function drawMap() {
+  let m;
+  try { m = await api(`/api/map?folder=${encodeURIComponent(S.folder)}`); } catch (e) { return; }
+  if (!m.bins || !m.bins.length) return;
+  S.mapKind = m.kind;
+  const cv = $("map"), ctx = cv.getContext("2d");
+  const cs = getComputedStyle(document.documentElement);
+  const col = n => cs.getPropertyValue(n).trim();
+  const W = cv.clientWidth || 880, dpr = window.devicePixelRatio || 1;
+  const n = m.bins.length, cols = Math.min(n, Math.max(20, Math.floor(W / 11))), rows = Math.ceil(n / cols);
+  const cell = W / cols, H = Math.ceil(rows * cell);
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.height = H + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const good = col("--good"), bad = col("--bad"), pend = col("--pend");
+  let nbad = 0;
+  m.bins.forEach(([g, b], i) => {
+    const x = (i % cols) * cell, y = Math.floor(i / cols) * cell, s = cell - 2;
+    ctx.globalAlpha = 1; ctx.fillStyle = pend; ctx.fillRect(x + 1, y + 1, s, s);
+    if (g > 0) { ctx.fillStyle = good; ctx.fillRect(x + 1, y + 1 + s * (1 - g), s, s * g); }
+    if (b > 0) { nbad++; ctx.fillStyle = bad; ctx.globalAlpha = Math.max(.55, Math.min(1, b * 4)); ctx.fillRect(x + 1, y + 1, s, s); }
+  });
+  ctx.globalAlpha = 1;
+  $("mapNote").textContent = `each square ≈ ${Math.max(1, Math.round(m.sectors / n)).toLocaleString()} sectors`;
+}
+
+$("stop").onclick = async () => { $("stop").disabled = true; $("phase").textContent = "Stopping safely, saving what was read…"; await api("/api/stop", {}).catch(() => {}); };
+$("openBtn").onclick = () => api("/api/open", {folder: S.folder}).catch(e => alert(e.message));
+$("filesBtn").onclick = () => startJob({action: "files", folder: S.folder, options: {}});
+$("again").onclick = () => { $("run").classList.add("hidden"); $("pick").classList.remove("hidden"); loadDevices(); };
+$("refresh").onclick = $("refresh2").onclick = loadDevices;
+$("elevate").onclick = async () => {
+  try { const r = await api("/api/elevate", {}); if (r.ok) document.body.innerHTML = '<div class="wrap"><h2>Opening an administrator copy…</h2><p class="lead" style="margin-left:0">Windows will ask first. The new window opens in your browser; you can close this tab.</p></div>'; else alert(r.error); }
+  catch (e) { alert(e.message); }
+};
+$("quit").onclick = async () => { await api("/api/quit", {}).catch(() => {}); document.body.innerHTML = '<div class="wrap"><h2>salvage is closed.</h2><p class="lead" style="margin-left:0">You can close this tab.</p></div>'; };
+window.addEventListener("resize", () => { if (!$("mapBox").classList.contains("hidden")) drawMap(); });
+
+(async () => {
+  await loadDevices();
+  try { const j = await api("/api/job?since=0"); if (!j.none) { S.folder = j.folder; S.kind = j.kind; $("runTitle").textContent = {rescue: "Copying it off, carefully", files: "Getting the files out", phone: "Copying the phone"}[j.kind]; $("pick").classList.add("hidden"); $("run").classList.remove("hidden"); $("mapBox").classList.toggle("hidden", j.kind !== "rescue"); poll(); } } catch (e) {}
+})();
+</script>
+</body>
+</html>

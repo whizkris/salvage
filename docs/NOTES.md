@@ -119,3 +119,17 @@ What it relies on, to confirm on the first real phone:
 * `md5sum` (toybox) for `--verify`.
 * Android/data and Android/obb are usually closed to adb on Android 11+; listed as "kept out", not failures.
 * A phone with a broken screen cannot approve USB debugging; an OTG mouse sometimes gets past the prompt.
+
+# The window (salvage gui)
+
+* Local HTTP server on 127.0.0.1 (random port), one page + JSON API, standard library only, no web fonts or
+  CDNs. Every request needs the per-run key (query `k` or header `X-Salvage-Key`) and a 127.0.0.1/localhost
+  Host header (blocks DNS rebinding). Only fixed actions run (rescue/files/phone with whitelisted options),
+  sources must match a strict pattern, folders must be full `X:\...` paths, and map/report/open only work on
+  folders this session started.
+* Jobs are the ordinary CLI in a child process; Stop sends CTRL_BREAK, which the CLI turns into
+  KeyboardInterrupt, so the usual `finally: save` paths run (exit 130).
+* "Restart as administrator" uses ShellExecute runas. The elevated process does not inherit this process's
+  environment, so it is started with `-c` and inserts the source folder into sys.path itself.
+* Checked 4 Oct 2026 in headless Edge (DevTools protocol click-through): light and dark, 1100 px and
+  500 px wide, pick → destination → rescue → automatic file extraction → report.
