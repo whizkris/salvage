@@ -45,5 +45,6 @@ if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 
 $exe = Join-Path $repo "dist\salvage.exe"
 $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
-"$hash  salvage.exe" | Set-Content -Encoding ascii "$exe.sha256"
+# Unix line ending, so `sha256sum -c salvage.exe.sha256` works as well as Get-FileHash
+[IO.File]::WriteAllText("$exe.sha256", "$hash  salvage.exe`n")
 Write-Host ("built {0}  {1:N1} MB  sha256 {2}" -f $exe, ((Get-Item $exe).Length / 1MB), $hash)
