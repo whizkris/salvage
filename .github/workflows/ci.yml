@@ -59,6 +59,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: salvage-exe
+          retention-days: 3
           path: |
             dist/salvage.exe
             dist/salvage.exe.sha256
