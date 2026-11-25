@@ -18,6 +18,16 @@ gone. salvage keeps the same rules for every device:
 
 Pure Python standard library. Nothing to install, no drivers.
 
+![The salvage window after copying a damaged USB stick: a map of the stick, green where it was read and red where it could not be](docs/window-map.png)
+
+*A damaged USB stick, copied: every square is a part of the stick, red is what could not be read.
+(This is the built-in practice device, so you can try it with no hardware.)*
+
+![The report after a camera card: 13 files and 7 deleted files found, one photo with 512 bytes lost](docs/window-report.png)
+
+*The report for a camera card: what came back, what was deleted and found again, and exactly which
+photo is damaged.*
+
 ## What can come back
 
 | Device | What salvage does | Honest limits |
