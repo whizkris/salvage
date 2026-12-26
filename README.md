@@ -11,8 +11,9 @@ gone. salvage keeps the same rules for every device:
    formatted or "fixed" in place.
 2. **Copy first, recover from the copy.** Each failing read wears a dying device further, so the
    whole thing is copied once, easy areas first, and everything after that works on the copy.
-3. **Stop and resume at any moment.** Progress is saved every 15 seconds. Unplug it, run out of time
-   or lose power, then run the same command again and it carries on.
+3. **Stop and resume at any moment.** Progress is saved every 15 seconds. Unplug it, stop it
+   or lose power, then run the same command again and it carries on. There is no overall time
+   limit: a run always attempts the whole disc or disk.
 4. **Say plainly what came back.** Every run ends with a `REPORT.txt`: what is certainly correct,
    what is damaged, what is gone, and where.
 
@@ -74,6 +75,13 @@ salvage status D:\rescue\holiday-2002
 salvage extract D:\rescue\holiday-2002             discs: rebuild files + report from the copy
 ```
 
+**Opening the `.iso`:** a data CD/DVD rescue leaves `recovered\disc.iso` in the work folder
+(unreadable sectors are zeros in it), and the files themselves in `recovered\files`. To open
+the image, double-click `disc.iso` in Windows, or right-click it and choose *Mount*: it
+appears as a drive in *This PC*, and you right-click that drive and choose *Eject* when done.
+If Windows will not mount it (the filesystem itself may be damaged), right-click it and open
+it with 7-Zip (*7-Zip > Open archive*) instead, or just use `recovered\files`.
+
 For a phone: turn on USB debugging (Settings > About phone > tap *Build number* 7 times, then
 Developer options > USB debugging), plug it in, unlock it, tap *Allow*, then:
 
@@ -115,8 +123,8 @@ salvage rescue sim:vcd D:\rescue\demo-vcd            (also sim:data-cd, sim:audi
   there is room for the copy.
 - **Don't let Windows "scan and fix" it,** and don't run chkdsk on it. Repairs write to the
   failing disk and can make things worse.
-- If the disk clicks, grinds, or keeps disconnecting, every hour of reading costs more. Run
-  `rescue` with `--max-minutes` and take the easy data first; the first pass is built for that.
+- If the disk clicks, grinds, or keeps disconnecting, every hour of reading costs more. The
+  first pass takes the easy data first; stop it whenever you like and run it again to continue.
 
 ## How it reads
 
@@ -128,8 +136,16 @@ can draw it):
 2. **Phase 2:** go back for what phase 1 jumped over.
 3. **Trim:** for each failed read, read inwards a sector at a time from both edges until the first
    error. This saves the good sectors beside a bad patch early.
-4. **Phase 3:** sector by sector through what is left.
+4. **Phase 3:** sector by sector through what is left. If one unreadable sector takes over
+   2 seconds to fail (`--bad-sector-seconds`, or the tick-box in the window), salvage probes
+   ahead over the bad patch instead of wasting that time on every sector in it: a patch of
+   any size costs a handful of slow failures, the good sectors at its far edge are still
+   read, and the sectors given up on are counted in the report. `--bad-sector-seconds 0`
+   tries every sector, however long each takes. One drive read cannot be cut short from
+   software (the drive does its own retries), so the first slow failure still costs what
+   the drive costs; it is the next thousand that are skipped quickly.
 5. **Retry:** one more try at each bad sector. Weak sectors often read on a later try.
+   `--retry-bad` also tries, one by one, the sectors phase 3 skipped.
 
 **CDs and DVDs**: identify without mounting, image with the same skip-ahead phases, then check raw
 sectors (Video CD video, audio) with the drive's C2 error flags. A flag-free read is certainly correct.

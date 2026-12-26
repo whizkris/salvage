@@ -2,12 +2,18 @@
 
   phase 1  forward in chunks; on a read error jump ahead (discs: 104 sectors doubling to
            4096; disks: 1 MiB doubling to 1% of the disk, at most 1 GiB) so a scratch or
-           a bad patch does not eat the time budget before the rest is safe
+           a bad patch does not eat the time before the rest is safe
   phase 2  go back and fill in what phase 1 jumped over, in chunks
   trim     (disks) sector by sector inwards from both edges of every failed chunk until
            the first error, so good sectors next to a bad patch are saved early
-  phase 3  sector by sector through what is left of the failed chunks
-  retry    (optional) one more try at sectors marked bad
+  phase 3  sector by sector through what is left of the failed chunks; a sector that
+           takes too long to fail (bad_sector_seconds) makes phase 3 probe ahead over
+           the bad patch instead of paying that cost for every sector in it
+  retry    (optional) one more try at sectors marked bad, one by one, however long
+           each takes: this is also how sectors skipped in phase 3 get their try
+
+There is no overall time limit: a run always attempts the whole disc or disk.
+The only clock that matters is the one on a single unreadable sector.
 
 "Wrong read mode" (Windows error 1) is not damage: inside a cooked track such a
 sector is a mode 2 form 2 sector, retried raw and stored as GOOD_RAW.
@@ -20,16 +26,20 @@ from .disc import MODE_FOR
 from .workspace import BAD, CHUNKFAIL, GOOD, GOOD_RAW, SKIP, UNTRIED
 
 
-class OutOfTime(Exception):
-    pass
-
-
 class Reader:
-    """Wraps a Drive: patience for drop-outs, a time budget, periodic saves and progress lines."""
+    """Wraps a Drive: patience for drop-outs, periodic saves and progress lines.
 
-    def __init__(self, drv, ws, max_minutes=None, save_every=15, report_every=10):
+    bad_sector_seconds is the most time worth wasting on one unreadable sector.
+    A single drive read cannot be cut short from here (the drive does its own
+    retries, measured at 6.4 s for a dead sector), so this is not a timeout on
+    that read: it is the threshold at which phase 3 stops trying every sector
+    in a bad patch and probes ahead over it instead. 0 means try every sector,
+    however long each one takes.
+    """
+
+    def __init__(self, drv, ws, bad_sector_seconds=2.0, save_every=15, report_every=10):
         self.drv, self.ws = drv, ws
-        self.deadline = time.time() + max_minutes * 60 if max_minutes else None
+        self.bad_sector_seconds = bad_sector_seconds or 0
         self.save_every, self.report_every = save_every, report_every
         self.last_save = self.last_report = time.time()
         self.sectors_read = 0
@@ -72,14 +82,13 @@ class Reader:
             speed = f"{rate * self.ws.bs / 1e6:.1f} MB/s" if self.ws.disk else f"{rate:.0f} sectors/s"
             self.ws.log(f"{where}  {extra}  {speed}")
             self.last_report, self.sectors_read = now, 0
-        if self.deadline and now > self.deadline:
-            raise OutOfTime()
 
 
 class Imager:
     def __init__(self, reader):
         self.r, self.ws, self.info = reader, reader.ws, reader.ws.info
         reader.progress = self.status
+        self.retry_skipped = False   # set when the user explicitly asks for --retry-bad
         self.segments = [(t.start, t.end, t.method) for t in self.info.tracks]
         if self.ws.disk:
             self.disk_chunk = max(1, (1 << 20) // self.ws.bs)                     # 1 MiB
@@ -114,21 +123,22 @@ class Imager:
         return data is not None, err, dt
 
     def _single(self, lba, method):
+        """Try one sector; returns (read_ok, seconds_it_took)."""
         ok, err, dt = self._read(lba, 1, method)
         if ok:
-            return True
+            return True, dt
         if method == "cooked" and err == w.ERROR_INVALID_FUNCTION and self.info.media == "CD" \
                 and not self.ws.disk:
             data, err2, dt2 = self.r.raw(lba, 1, dv.XA)
             if data is not None:
                 self.ws.put_raw(lba, data)
                 self.ws.map[lba] = GOOD_RAW
-                return True
+                return True, dt + dt2
             err, dt = err2, dt + dt2
         self.ws.map[lba] = BAD
         # a dying disk can have thousands: keep them in log.txt, progress lines show the totals
         self.ws.log(f"  bad sector {lba} (Windows error {err}, {dt:.1f} s)", quiet=self.ws.disk)
-        return False
+        return False, dt
 
     # -- phases ---------------------------------------------------------------
     def phase1(self):
@@ -199,18 +209,72 @@ class Imager:
                 lo = a
                 while lo < b:
                     self.r.tick(f"trim at sector {lo:,}")
-                    if not self._single(lo, method):
+                    if not self._single(lo, method)[0]:
                         break
                     lo += 1
                 hi = b - 1
                 while hi > lo:
                     self.r.tick(f"trim at sector {hi:,}")
-                    if not self._single(hi, method):
+                    if not self._single(hi, method)[0]:
                         break
                     hi -= 1
 
+    def _skip_patch(self, i, end, method, limit):
+        """Sector i just failed slowly. Probe ahead over the bad patch instead of
+        paying that cost for every sector in it.
+
+        Probes land 1, 2, 4, 8, ... sectors ahead, so a patch of any size costs
+        a handful of slow failures, not one per sector. An isolated bad sector
+        costs nothing extra: the very next sector is the first probe, and if it
+        reads, nothing was skipped. If a probe reads further ahead, the good
+        sectors at that end of the patch are read back inwards until one fails
+        slowly; only what is left between two slow failures is given up on.
+        Those sectors are marked BAD without being tried, counted in
+        meta["skipped_sectors"], and get their individual try from retry_bad.
+        Returns where phase 3 should carry on from.
+        """
+        if i + 1 >= end or self.ws.map[i + 1] != CHUNKFAIL:
+            return i + 1
+        run_end = self.ws.run_end(i + 1, end)
+        step, good_at = 1, None
+        while True:
+            j = min(i + step, run_end - 1)
+            self.r.tick(f"phase 3 probing at sector {j:,}")
+            ok, dt = self._single(j, method)
+            if ok:
+                good_at = j
+                break
+            if dt < limit:
+                return i + 1        # failures are cheap here: try every sector
+            if j >= run_end - 1:
+                break               # the whole rest of the run is a bad patch
+            step *= 2
+        hi = good_at if good_at is not None else run_end
+        if good_at is not None:
+            k = good_at - 1
+            while k > i and self.ws.map[k] == CHUNKFAIL:
+                self.r.tick(f"phase 3 at sector {k:,}")
+                ok, dt = self._single(k, method)
+                if not ok and dt >= limit:
+                    break
+                k -= 1
+        skipped = self.ws.map.count(CHUNKFAIL, i, hi)
+        if skipped:
+            self.ws.mark(i, hi, BAD, only=CHUNKFAIL)
+            self.ws.meta["skipped_sectors"] = self.ws.meta.get("skipped_sectors", 0) + skipped
+            self.ws.meta.setdefault("skipped_ranges", []).append([i, hi])
+            self.ws.save_meta()
+            self.ws.log(f"  skipped {skipped:,} sectors after {i:,} without trying each one "
+                        f"(one sector took over {limit:g} s to fail); "
+                        f"run again with --retry-bad to try them one by one")
+        return hi if good_at is None else good_at + 1
+
     def phase3(self):
-        self.ws.log("phase 3: sector by sector through the failed chunks")
+        limit = self.r.bad_sector_seconds
+        self.ws.log("phase 3: sector by sector through the failed chunks"
+                    + (f", skipping ahead over a bad patch when one sector takes "
+                       f"over {limit:g} s to fail" if limit else
+                       ", trying every sector however long it takes"))
         for start, end, method in self.segments:
             pos = start
             while True:
@@ -218,24 +282,36 @@ class Imager:
                 if i < 0:
                     break
                 self.r.tick(f"phase 3 at sector {i:,}")
-                self._single(i, method)
+                ok, dt = self._single(i, method)
                 pos = i + 1
+                if not ok and limit and dt >= limit:
+                    pos = self._skip_patch(i, end, method, limit)
 
     def retry_bad(self):
         bad = self.ws.map.count(BAD)
         if not bad:
             return
         self.ws.log(f"retry: one more try at {bad:,} bad sectors")
+        ranges = [] if self.retry_skipped else self.ws.meta.get("skipped_ranges", [])
+        if ranges:
+            self.ws.log(f"  (not the {self.ws.meta.get('skipped_sectors', 0):,} sectors skipped "
+                        f"to save time; --retry-bad tries those one by one)")
         for start, end, method in self.segments:
             pos = start
             while True:
                 i = self.ws.map.find(bytes([BAD]), pos, end)
                 if i < 0:
                     break
+                if any(lo <= i < hi for lo, hi in ranges):
+                    pos = i + 1
+                    continue
                 self.r.tick(f"retry at sector {i:,}")
                 self.ws.map[i] = CHUNKFAIL
                 self._single(i, method)
                 pos = i + 1
+        if self.retry_skipped and self.ws.meta.pop("skipped_sectors", None):
+            self.ws.meta.pop("skipped_ranges", None)
+            self.ws.save_meta()     # every skipped sector has now had its try
 
     def run(self, phases=("1", "2", "3")):
         steps = {"1": self.phase1, "2": self.phase2, "trim": self.trim, "3": self.phase3,
@@ -244,7 +320,7 @@ class Imager:
             for ph in phases:
                 steps[ph]()
         finally:
-            self.ws.save()          # whatever stopped us (budget, lost drive, Ctrl+C), keep the reads
+            self.ws.save()          # whatever stopped us (lost drive, Ctrl+C), keep the reads
 
     def finished(self):
         m = self.ws.map

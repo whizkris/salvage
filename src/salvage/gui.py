@@ -189,8 +189,8 @@ class App:
         opts = req.get("options") or {}
         if action == "rescue":
             args = ["rescue", source, folder]
-            if opts.get("max_minutes"):
-                args += ["--max-minutes", str(float(opts["max_minutes"]))]
+            if opts.get("bad_sector_seconds") is not None:
+                args += ["--bad-sector-seconds", str(float(opts["bad_sector_seconds"]))]
             if opts.get("retry_bad"):
                 args.append("--retry-bad")
             if source.startswith("sim:"):

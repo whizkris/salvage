@@ -25,7 +25,7 @@ from . import drive as dv
 from . import extract, report
 from . import winapi as w
 from .c2 import Checker
-from .imager import Imager, OutOfTime, Reader
+from .imager import Imager, Reader
 from .workspace import BAD, CHUNKFAIL, GOOD, GOOD_RAW, UNTRIED, Workspace
 
 EXIT_OK, EXIT_ERROR, EXIT_DRIVE_LOST, EXIT_OUT_OF_TIME, EXIT_STOPPED = 0, 1, 2, 3, 130
@@ -165,12 +165,13 @@ def cmd_rescue(a):
         ws = Workspace(a.folder, info)
         ws.log(f"salvage {__version__}: {info.media_name}, "
                f"{dsc.KIND_TEXT.get(info.kind, info.drive_model)}, {info.sectors:,} sectors, work folder {ws.path}")
-        reader = Reader(dev, ws, max_minutes=a.max_minutes)
+        reader = Reader(dev, ws, bad_sector_seconds=a.bad_sector_seconds)
         if a.simulate_fast or a.source.lower().startswith("sim:"):
             reader.retry_wait = 0
         if a.simulate_fast:
             reader.report_every = 0
         im = Imager(reader)
+        im.retry_skipped = a.retry_bad
         if ws.disk:
             phases = ["1", "2", "trim", "3", "retry"]      # one retry is cheap and saves weak sectors
             if a.retry_bad:
@@ -182,10 +183,6 @@ def cmd_rescue(a):
         if not a.no_check and not ws.disk:
             Checker(reader).run()
             ws.record_pass("check", ws.meta.get("check_method"))
-    except OutOfTime:
-        code = EXIT_OUT_OF_TIME
-        if ws:
-            ws.log("time budget used up; everything is saved, run the same command again to continue")
     except dv.DriveLost as e:
         code = EXIT_DRIVE_LOST
         if ws:
@@ -368,9 +365,13 @@ def main(argv=None):
     p = sub.add_parser("rescue", help="copy a disc or disk into a work folder, check it, extract files")
     p.add_argument("source")
     p.add_argument("folder", help="work folder for this source (created if new; reused to resume)")
-    p.add_argument("--max-minutes", type=float, default=None,
-                   help="stop after this long (everything is saved; run again to continue)")
-    p.add_argument("--retry-bad", action="store_true", help="try sectors already marked bad once more")
+    p.add_argument("--bad-sector-seconds", type=float, default=2.0,
+                   help="skip ahead over a bad patch when one unreadable sector takes longer "
+                        "than this to fail, instead of wasting that time on every sector in it; "
+                        "the whole disc is always attempted, and 0 tries every sector however "
+                        "long it takes (default: 2)")
+    p.add_argument("--retry-bad", action="store_true",
+                   help="try sectors already marked bad (including skipped ones) once more, one by one")
     p.add_argument("--no-check", action="store_true", help="skip the C2 / re-read check of raw disc sectors")
     p.add_argument("--ignore-space", action="store_true",
                    help="start even if the destination has less free space than the source's size")

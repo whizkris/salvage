@@ -32,6 +32,11 @@ def build(ws, results):
         lines.append(f"  {lost:,} sectors could not be read at all"
                      + (f" ({m.count(UNTRIED) + m.count(CHUNKFAIL):,} of them not tried yet: run again "
                         f"to continue)" if m.count(UNTRIED) + m.count(CHUNKFAIL) else "") + ".")
+    skipped = ws.meta.get("skipped_sectors", 0)
+    if skipped:
+        lines.append(f"  {skipped:,} of those were skipped without being tried one by one, because "
+                     f"one unreadable sector was taking too long to fail. They are zeros in the copy. "
+                     f"Run again with --retry-bad to try every one of them.")
     method = ws.meta.get("check_method")
     if info.raw_tracks():
         if method == "c2":
@@ -94,12 +99,21 @@ def build(ws, results):
             lines.append("")
         elif r["kind"] == "image":
             lines.append("DISC IMAGE")
-            lines.append(f"  {os.path.basename(r['saved_as'])}: a mountable copy of the whole disc "
-                         f"(double-click in Windows to open it like a drive).")
+            lines.append(f"  {os.path.basename(r['saved_as'])}: a mountable copy of the whole disc. "
+                         f"Double-click it in Windows (or right-click, Mount) and it opens like a "
+                         f"drive in This PC; right-click that drive and choose Eject when done. "
+                         f"If Windows will not mount it, open it with 7-Zip instead "
+                         f"(right-click, 7-Zip, Open archive). The files are also in the "
+                         f"recovered\\files folder, so the .iso is not the only way in.")
             lines.append("")
     lines.append("WHAT NEXT")
     if lost and (m.count(UNTRIED) or m.count(CHUNKFAIL)):
         lines.append("  Run the rescue again to continue where it stopped.")
+    elif lost and skipped:
+        lines.append("  Run again with --retry-bad if you want every skipped sector tried one by one, "
+                     "however long each takes. Otherwise, a different drive model "
+                     "sometimes reads a few more, so that is the only further step worth trying. "
+                     "Do not wash or polish the disc unless you know the damage is on the surface.")
     elif lost:
         lines.append("  The remaining sectors failed every read on this drive. A different drive model "
                      "sometimes reads a few more, so that is the only further step worth trying. "
@@ -144,6 +158,11 @@ def build_disk(ws):
               f"  {hs(got * bs)} of {hs(info.size)} copied ({_pct(got, total)}; {got:,} of {total:,} sectors)."]
     if bad:
         lines.append(f"  {hs(bad * bs)} ({bad:,} sectors) could not be read and are zeros in the copy.")
+    skipped = ws.meta.get("skipped_sectors", 0)
+    if skipped:
+        lines.append(f"  {skipped:,} of those were skipped without being tried one by one, because "
+                     f"one unreadable sector was taking too long to fail. "
+                     f"Run again with --retry-bad to try every one of them.")
     if pending:
         lines.append(f"  {hs(pending * bs)} not tried yet: run the same command again to continue.")
     if not bad and not pending:

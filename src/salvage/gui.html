@@ -275,7 +275,7 @@ function renderOpts(k) {
       <label><input type="checkbox" id="oVerify"> Double-check every file against the phone (slower)</label>`;
     $("oAll").onchange = e => $("oCats").classList.toggle("hidden", e.target.checked);
   } else {
-    o.innerHTML = `<label><input type="checkbox" id="oLimit"> Stop after <input type="text" id="oMin" value="60" style="flex:none;width:64px;min-width:0;padding:3px 6px;font-size:14px"> minutes (for a dying disk: take the easy data first)</label>`
+    o.innerHTML = `<label><input type="checkbox" id="oSkip" checked> Skip unreadable sectors quickly: if one takes over <input type="text" id="oBadSec" value="2" style="flex:none;width:48px;min-width:0;padding:3px 6px;font-size:14px"> seconds to fail, skip ahead over the bad patch instead of wasting that time on every sector in it (the whole disc is still copied; untick to try every sector)</label>`
       + (k === "disk" ? `<label><input type="checkbox" id="oFiles" checked> When the copy is done, get the files out (including deleted ones)</label>` : "");
   }
 }
@@ -310,7 +310,7 @@ $("start").onclick = async () => {
     body = {action: "phone", source: d.source, folder, options: {only, verify: $("oVerify").checked, no_messages: !$("oMsg").checked}};
   } else {
     const opts = {};
-    if ($("oLimit").checked) opts.max_minutes = parseFloat($("oMin").value) || 60;
+    opts.bad_sector_seconds = $("oSkip").checked ? (parseFloat($("oBadSec").value) || 2) : 0;
     body = {action: "rescue", source: d.source, folder, options: opts};
     S.thenFiles = k === "disk" && $("oFiles") && $("oFiles").checked;
   }

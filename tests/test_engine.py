@@ -2,6 +2,7 @@
 import os
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
@@ -12,11 +13,11 @@ from salvage.imager import Imager, Reader  # noqa: E402
 from salvage.workspace import BAD, GOOD, GOOD_RAW, UNTRIED, CHUNKFAIL, Workspace  # noqa: E402
 
 
-def rescue(d, folder, drv=None, check=True):
+def rescue(d, folder, drv=None, check=True, bad_sector_seconds=2.0):
     drv = drv or fake.FakeDrive(d)
     info = disc.identify(drv, log=lambda *a: None)
     ws = Workspace(folder, info)
-    r = Reader(drv, ws, report_every=0)
+    r = Reader(drv, ws, bad_sector_seconds=bad_sector_seconds, report_every=0)
     r.retry_wait = 0
     try:
         Imager(r).run(("1", "2", "3"))
@@ -136,6 +137,68 @@ class TestAudio(Base):
         self.assertEqual(wav[44:44 + 2352], fake.noise("pcm0", 2352))
         self.assertEqual(len(wav), 44 + 600 * 2352)
         self.assertEqual(len(res["tracks"][1]["stretches"]), 1)
+        ws.close()
+
+
+class SlowDeadDrive(fake.FakeDrive):
+    """A drive whose dead sectors take real time to fail, like a real one (6.4 s
+    measured); here 5 ms, so a test can set the limit below it. Records every
+    single-sector read, which is where phase 3 spends its time."""
+
+    def __init__(self, disc):
+        super().__init__(disc)
+        self.singles = []
+
+    def read_cooked(self, lba, count):
+        if count == 1:
+            self.singles.append(lba)
+            if lba in self.disc.dead:
+                time.sleep(0.005)
+        return super().read_cooked(lba, count)
+
+
+class TestBadSectorSeconds(Base):
+    def test_a_slow_bad_patch_is_skipped_not_ground_through(self):
+        d = samples.data_cd()
+        patch = range(100, 260)                       # 160 dead sectors in a row
+        d.dead.update(patch)
+        drv = SlowDeadDrive(d)
+        ws = rescue(d, self.folder("skip"), drv=drv, check=False, bad_sector_seconds=0.001)
+        tried_in_patch = [l for l in drv.singles if l in patch]
+        self.assertLess(len(tried_in_patch), 20,
+                        f"phase 3 tried {len(tried_in_patch)} of the 160 dead sectors one by one")
+        self.assertGreater(ws.meta.get("skipped_sectors", 0), 130)
+        self.assertNotIn(CHUNKFAIL, ws.map)
+        self.assertNotIn(UNTRIED, ws.map)
+        # the good sectors either side of the patch still came back
+        for lba in (99, 260, 261):
+            self.assertEqual(ws.map[lba], GOOD, lba)
+        # and --retry-bad gives every skipped sector its individual try
+        drv.singles.clear()
+        r = Reader(drv, ws, bad_sector_seconds=0.001, report_every=0)
+        r.retry_wait = 0
+        im = Imager(r)
+        im.retry_skipped = True
+        im.retry_bad()
+        self.assertGreater(len([l for l in drv.singles if l in patch]), 130)
+        self.assertNotIn("skipped_sectors", ws.meta)
+        ws.close()
+
+    def test_zero_tries_every_sector(self):
+        d = samples.data_cd()
+        d.dead.update(range(200, 232))
+        drv = SlowDeadDrive(d)
+        ws = rescue(d, self.folder("every"), drv=drv, check=False, bad_sector_seconds=0)
+        self.assertEqual({i for i in range(d.total) if ws.map[i] == BAD}, d.dead)
+        self.assertNotIn("skipped_sectors", ws.meta)
+        ws.close()
+
+    def test_an_isolated_bad_sector_skips_nothing(self):
+        d = samples.data_cd()                         # two dead sectors in a photo
+        drv = SlowDeadDrive(d)
+        ws = rescue(d, self.folder("isolated"), drv=drv, check=False, bad_sector_seconds=0.001)
+        self.assertEqual({i for i in range(d.total) if ws.map[i] == BAD}, d.dead)
+        self.assertNotIn("skipped_sectors", ws.meta)
         ws.close()
 
 

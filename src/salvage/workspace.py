@@ -13,7 +13,7 @@ Disks (hard disks, SSDs, USB sticks, memory cards, image files):
 Both:
   log.txt     every pass and every read error, appended
 
-A run can stop at any moment (time budget, unplugged drive, power cut) and the
+A run can stop at any moment (stopped by hand, unplugged drive, power cut) and the
 next run continues from the last save. Image files are written at LBA offsets and
 grow as needed; unread areas read back as zeros.
 """
