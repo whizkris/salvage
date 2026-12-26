@@ -1,8 +1,10 @@
 """Turn a work folder into usable files. Never touches the drive.
 
   Video CD / SVCD  each video track -> .mpg (one 2324-byte MPEG pack per sector)
-  data CD / DVD    every file from the filesystem, unreadable parts zero-filled,
-                   plus disc.iso (mountable image, zeros where sectors were lost)
+  data CD / DVD    every file from the filesystem, unreadable parts zero-filled;
+                   the mountable disc.iso is the sector store in the work folder
+                   itself (zeros where sectors were lost), never a second copy
+                   in recovered/
   audio CD         each track -> .wav (16-bit 44.1 kHz stereo)
 Each extractor returns plain dicts that report.py turns into words.
 
@@ -132,21 +134,31 @@ def extract_files(ws, skip_prefixes=()):
 
 
 def export_iso(ws):
-    """Mountable image of the cooked part of the disc (data CD / DVD). Lost sectors are zeros."""
-    if any(t.audio or t.method != "cooked" for t in ws.info.tracks):
+    """Finish the mountable image in place: disc.iso in the work folder is the
+    sector store itself, so the disc is stored once, not copied into recovered/.
+    Lost sectors are zeroed and the file is padded to the disc's full size."""
+    if not ws.iso_name or ws.user_name != ws.iso_name:
         return None
-    dest = _out(ws, "disc.iso")
+    dest = ws.p(ws.iso_name)
+    f = ws.user
     total = ws.info.sectors
-    with open(dest, "wb") as f:
-        lba = 0
-        while lba < total:
-            n = min(512, total - lba)
+    lba = 0
+    while lba < total:                       # zero anything not read good
+        n = min(512, total - lba)
+        if any(ws.map[lba + i] != GOOD for i in range(n)):
             block = bytearray(ws.get_user(lba, n))
             for i in range(n):
                 if ws.map[lba + i] != GOOD:
                     block[i * COOKED:(i + 1) * COOKED] = bytes(COOKED)
+            f.seek(lba * COOKED)
             f.write(block)
-            lba += n
+        lba += n
+    f.truncate(total * COOKED)               # full size; the tail reads as zeros
+    f.flush()
+    os.fsync(f.fileno())
+    old_copy = os.path.join(ws.path, "recovered", "disc.iso")
+    if os.path.exists(old_copy):             # duplicate left by an older version
+        os.remove(old_copy)
     return dest
 
 

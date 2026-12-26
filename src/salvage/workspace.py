@@ -4,7 +4,10 @@ Optical discs:
   meta.json   what the disc is (tracks, methods) + its fingerprint
   map.bin     one byte per sector, see the state constants in states.py
   c2res.bin   uint16 per sector: UNSCANNED, UNREADABLE, or bytes still unreadable (0 = certain)
-  user.img    2048 bytes per sector, indexed by LBA (cooked reads)
+  disc.iso    2048 bytes per sector, indexed by LBA (cooked reads): for a data
+              CD/DVD this store is the mountable .iso itself, kept only here,
+              never copied into recovered/ as a second image
+  user.img    the same store for discs that are not plain cooked data
   raw.img     2352 bytes per sector, indexed by LBA (raw reads)
 Disks (hard disks, SSDs, USB sticks, memory cards, image files):
   meta.json   what the disk is (model, serial, partitions) + its fingerprint
@@ -69,7 +72,17 @@ class Workspace:
         n = self.info.sectors
         self.disk = self.info.source == "disk"
         self.bs = self.info.block_size
-        self.user_name = "disk.img" if self.disk else "user.img"
+        # A plain data CD/DVD is stored once, as disc.iso in this folder: the
+        # sector store and the mountable image are the same file.
+        self.iso_name = ("disc.iso" if not self.disk and self.info.tracks and
+                         all(not t.audio and t.method == "cooked" for t in self.info.tracks)
+                         else None)
+        self.user_name = "disk.img" if self.disk else (self.iso_name or "user.img")
+        if self.iso_name and os.path.exists(self.p("user.img")):
+            if not os.path.exists(self.p(self.iso_name)):
+                os.replace(self.p("user.img"), self.p(self.iso_name))   # older work folder
+            else:
+                self.user_name = "user.img"   # both present: the store stays authoritative
         self.c2 = array("H")
         if self.disk:
             self.map = RangeMap(n)

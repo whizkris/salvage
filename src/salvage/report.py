@@ -99,7 +99,8 @@ def build(ws, results):
             lines.append("")
         elif r["kind"] == "image":
             lines.append("DISC IMAGE")
-            lines.append(f"  {os.path.basename(r['saved_as'])}: a mountable copy of the whole disc. "
+            lines.append(f"  {os.path.basename(r['saved_as'])} (in the work folder, stored only "
+                         f"once): a mountable copy of the whole disc. "
                          f"Double-click it in Windows (or right-click, Mount) and it opens like a "
                          f"drive in This PC; right-click that drive and choose Eject when done. "
                          f"If Windows will not mount it, open it with 7-Zip instead "
@@ -119,7 +120,8 @@ def build(ws, results):
                      "sometimes reads a few more, so that is the only further step worth trying. "
                      "Do not wash or polish the disc unless you know the damage is on the surface.")
     else:
-        lines.append("  Nothing left to recover. Copy the recovered folder somewhere safe.")
+        lines.append("  Nothing left to recover. Copy disc.iso and the recovered folder "
+                     "somewhere safe.")
     return "\n".join(lines) + "\n"
 
 

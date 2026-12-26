@@ -157,6 +157,41 @@ class SlowDeadDrive(fake.FakeDrive):
         return super().read_cooked(lba, count)
 
 
+class TestSingleIso(Base):
+    def test_iso_stored_once_in_the_work_folder(self):
+        d = samples.data_cd()
+        ws = rescue(d, self.folder("once"))
+        # an old duplicate in recovered/ is removed, not kept
+        os.makedirs(os.path.join(ws.path, "recovered"), exist_ok=True)
+        with open(os.path.join(ws.path, "recovered", "disc.iso"), "wb") as f:
+            f.write(b"old duplicate")
+        results = extract.extract_all(ws)
+        iso = [r for r in results if r["kind"] == "image"][0]["saved_as"]
+        self.assertEqual(iso, os.path.join(ws.path, "disc.iso"))
+        self.assertFalse(os.path.exists(os.path.join(ws.path, "recovered", "disc.iso")))
+        self.assertFalse(os.path.exists(os.path.join(ws.path, "user.img")))
+        self.assertEqual(os.path.getsize(iso), ws.info.sectors * 2048)
+        with open(iso, "rb") as f:
+            self.assertEqual(f.read(2048 * 20)[16 * 2048:17 * 2048],
+                             ws.get_user(16))          # volume descriptor, in place
+        ws.close()
+        # reopening (resume) keeps using the same single file
+        ws = Workspace(self.folder("once"))
+        self.assertEqual(ws.user_name, "disc.iso")
+        ws.close()
+
+    def test_old_work_folder_user_img_becomes_disc_iso(self):
+        d = samples.data_cd()
+        ws = rescue(d, self.folder("old"))
+        ws.close()
+        os.replace(os.path.join(ws.path, "disc.iso"), os.path.join(ws.path, "user.img"))
+        ws = Workspace(self.folder("old"))
+        self.assertEqual(ws.user_name, "disc.iso")
+        self.assertTrue(os.path.exists(os.path.join(ws.path, "disc.iso")))
+        self.assertFalse(os.path.exists(os.path.join(ws.path, "user.img")))
+        ws.close()
+
+
 class TestBadSectorSeconds(Base):
     def test_a_slow_bad_patch_is_skipped_not_ground_through(self):
         d = samples.data_cd()

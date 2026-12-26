@@ -76,8 +76,9 @@ salvage status D:\rescue\holiday-2002
 salvage extract D:\rescue\holiday-2002             discs: rebuild files + report from the copy
 ```
 
-**Opening the `.iso`:** a data CD/DVD rescue leaves `recovered\disc.iso` in the work folder
-(unreadable sectors are zeros in it), and the files themselves in `recovered\files`. To open
+**Opening the `.iso`:** a data CD/DVD rescue stores the disc once, as `disc.iso` in the
+work folder itself (unreadable sectors are zeros in it) — there is no second copy in
+`recovered\` — and the files themselves in `recovered\files`. To open
 the image, double-click `disc.iso` in Windows, or right-click it and choose *Mount*: it
 appears as a drive in *This PC*, and you right-click that drive and choose *Eject* when done.
 If Windows will not mount it (the filesystem itself may be damaged), right-click it and open
