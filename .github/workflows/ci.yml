@@ -37,6 +37,8 @@ jobs:
   exe:
     needs: test
     runs-on: windows-latest
+    permissions:
+      contents: write        # to publish salvage.exe to GitHub Releases
     steps:
       - uses: actions/checkout@v7
 
@@ -63,3 +65,23 @@ jobs:
           path: |
             dist/salvage.exe
             dist/salvage.exe.sha256
+
+      - name: Publish salvage.exe to GitHub Releases
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Continue"
+          $version = (Select-String -Path src\salvage\__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+          $tag = "v$version"
+          $hash = (Get-Content dist\salvage.exe.sha256 -Raw).Trim()
+          $notes = "salvage $version for Windows: download salvage.exe and double-click it.`n`nSHA-256: $hash`n`nBuilt from $env:GITHUB_SHA by GitHub Actions."
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag dist\salvage.exe dist\salvage.exe.sha256 --title "salvage $version" --notes $notes --target $env:GITHUB_SHA
+          } else {
+            gh release upload $tag dist\salvage.exe dist\salvage.exe.sha256 --clobber
+            if ($LASTEXITCODE -eq 0) { gh release edit $tag --title "salvage $version" --notes $notes }
+          }
+          if ($LASTEXITCODE -ne 0) { throw "publishing the release failed" }
