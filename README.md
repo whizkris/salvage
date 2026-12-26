@@ -12,8 +12,9 @@ gone. salvage keeps the same rules for every device:
 2. **Copy first, recover from the copy.** Each failing read wears a dying device further, so the
    whole thing is copied once, easy areas first, and everything after that works on the copy.
 3. **Stop and resume at any moment.** Progress is saved every 15 seconds. Unplug it, stop it
-   or lose power, then run the same command again and it carries on. There is no overall time
-   limit: a run always attempts the whole disc or disk.
+   or lose power, then run the same command again and it carries on. The overall time limit
+   is 0 (unlimited) by default, so a run attempts the whole disc or disk; set one only to
+   take the easy data first and stop.
 4. **Say plainly what came back.** Every run ends with a `REPORT.txt`: what is certainly correct,
    what is damaged, what is gone, and where.
 
@@ -137,7 +138,8 @@ can draw it):
 3. **Trim:** for each failed read, read inwards a sector at a time from both edges until the first
    error. This saves the good sectors beside a bad patch early.
 4. **Phase 3:** sector by sector through what is left. If one unreadable sector takes over
-   2 seconds to fail (`--bad-sector-seconds`, or the tick-box in the window), salvage probes
+   2 seconds to fail (`--bad-sector-seconds`, or the drop-down in the window, next to the
+   overall time limit entry, where 0 minutes means unlimited), salvage probes
    ahead over the bad patch instead of wasting that time on every sector in it: a patch of
    any size costs a handful of slow failures, the good sectors at its far edge are still
    read, and the sectors given up on are counted in the report. `--bad-sector-seconds 0`

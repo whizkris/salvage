@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from salvage import disc, drive as dv, extract, fake, samples  # noqa: E402
 from salvage.c2 import Checker  # noqa: E402
-from salvage.imager import Imager, Reader  # noqa: E402
+from salvage.imager import Imager, OutOfTime, Reader  # noqa: E402
 from salvage.workspace import BAD, GOOD, GOOD_RAW, UNTRIED, CHUNKFAIL, Workspace  # noqa: E402
 
 
@@ -191,6 +191,20 @@ class TestBadSectorSeconds(Base):
         ws = rescue(d, self.folder("every"), drv=drv, check=False, bad_sector_seconds=0)
         self.assertEqual({i for i in range(d.total) if ws.map[i] == BAD}, d.dead)
         self.assertNotIn("skipped_sectors", ws.meta)
+        ws.close()
+
+    def test_overall_time_limit_zero_is_unlimited(self):
+        d = samples.data_cd()
+        drv = fake.FakeDrive(d)
+        info = disc.identify(drv, log=lambda *a: None)
+        ws = Workspace(self.folder("unlimited"), info)
+        self.assertIsNone(Reader(drv, ws, max_minutes=0).deadline)
+        self.assertIsNotNone(Reader(drv, ws, max_minutes=60).deadline)
+        r = Reader(drv, ws, max_minutes=60, report_every=0)
+        r.retry_wait = 0
+        r.deadline = time.time() - 1       # the limit has already passed
+        with self.assertRaises(OutOfTime):
+            Imager(r).run(("1", "2", "3"))
         ws.close()
 
     def test_an_isolated_bad_sector_skips_nothing(self):

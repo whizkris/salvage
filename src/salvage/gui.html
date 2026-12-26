@@ -275,7 +275,8 @@ function renderOpts(k) {
       <label><input type="checkbox" id="oVerify"> Double-check every file against the phone (slower)</label>`;
     $("oAll").onchange = e => $("oCats").classList.toggle("hidden", e.target.checked);
   } else {
-    o.innerHTML = `<label><input type="checkbox" id="oSkip" checked> Skip unreadable sectors quickly: if one takes over <input type="text" id="oBadSec" value="2" style="flex:none;width:48px;min-width:0;padding:3px 6px;font-size:14px"> seconds to fail, skip ahead over the bad patch instead of wasting that time on every sector in it (the whole disc is still copied; untick to try every sector)</label>`
+    o.innerHTML = `<label>Overall time limit <input type="text" id="oMin" value="0" style="flex:none;width:64px;min-width:0;padding:3px 6px;font-size:14px"> minutes (0 = unlimited: copy the whole disc, however long it takes)</label>`
+      + `<label>Skip an unreadable sector if it takes over <select id="oBadSec" style="flex:none;padding:3px 6px;font-size:14px"><option value="0">never skip: try every sector</option><option value="1">1 second</option><option value="2" selected>2 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option><option value="30">30 seconds</option></select> to fail, instead of wasting that time on every sector in the bad patch</label>`
       + (k === "disk" ? `<label><input type="checkbox" id="oFiles" checked> When the copy is done, get the files out (including deleted ones)</label>` : "");
   }
 }
@@ -310,7 +311,8 @@ $("start").onclick = async () => {
     body = {action: "phone", source: d.source, folder, options: {only, verify: $("oVerify").checked, no_messages: !$("oMsg").checked}};
   } else {
     const opts = {};
-    opts.bad_sector_seconds = $("oSkip").checked ? (parseFloat($("oBadSec").value) || 2) : 0;
+    opts.max_minutes = parseFloat($("oMin").value) || 0;
+    opts.bad_sector_seconds = parseFloat($("oBadSec").value) || 0;
     body = {action: "rescue", source: d.source, folder, options: opts};
     S.thenFiles = k === "disk" && $("oFiles") && $("oFiles").checked;
   }

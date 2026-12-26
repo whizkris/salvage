@@ -12,8 +12,8 @@
   retry    (optional) one more try at sectors marked bad, one by one, however long
            each takes: this is also how sectors skipped in phase 3 get their try
 
-There is no overall time limit: a run always attempts the whole disc or disk.
-The only clock that matters is the one on a single unreadable sector.
+The overall time limit is 0 (unlimited) by default, so a run attempts the
+whole disc or disk; set max_minutes only to take the easy data first and stop.
 
 "Wrong read mode" (Windows error 1) is not damage: inside a cooked track such a
 sector is a mode 2 form 2 sector, retried raw and stored as GOOD_RAW.
@@ -26,6 +26,10 @@ from .disc import MODE_FOR
 from .workspace import BAD, CHUNKFAIL, GOOD, GOOD_RAW, SKIP, UNTRIED
 
 
+class OutOfTime(Exception):
+    pass
+
+
 class Reader:
     """Wraps a Drive: patience for drop-outs, periodic saves and progress lines.
 
@@ -35,11 +39,16 @@ class Reader:
     that read: it is the threshold at which phase 3 stops trying every sector
     in a bad patch and probes ahead over it instead. 0 means try every sector,
     however long each one takes.
+
+    max_minutes is the overall time limit for the run; 0 (the default) means
+    unlimited, so the whole disc or disk is attempted.
     """
 
-    def __init__(self, drv, ws, bad_sector_seconds=2.0, save_every=15, report_every=10):
+    def __init__(self, drv, ws, bad_sector_seconds=2.0, max_minutes=0,
+                 save_every=15, report_every=10):
         self.drv, self.ws = drv, ws
         self.bad_sector_seconds = bad_sector_seconds or 0
+        self.deadline = time.time() + max_minutes * 60 if max_minutes else None
         self.save_every, self.report_every = save_every, report_every
         self.last_save = self.last_report = time.time()
         self.sectors_read = 0
@@ -82,6 +91,8 @@ class Reader:
             speed = f"{rate * self.ws.bs / 1e6:.1f} MB/s" if self.ws.disk else f"{rate:.0f} sectors/s"
             self.ws.log(f"{where}  {extra}  {speed}")
             self.last_report, self.sectors_read = now, 0
+        if self.deadline and now > self.deadline:
+            raise OutOfTime()
 
 
 class Imager:
@@ -320,7 +331,7 @@ class Imager:
             for ph in phases:
                 steps[ph]()
         finally:
-            self.ws.save()          # whatever stopped us (lost drive, Ctrl+C), keep the reads
+            self.ws.save()          # whatever stopped us (time limit, lost drive, Ctrl+C), keep the reads
 
     def finished(self):
         m = self.ws.map
